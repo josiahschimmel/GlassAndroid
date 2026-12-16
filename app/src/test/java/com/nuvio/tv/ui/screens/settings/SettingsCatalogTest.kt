@@ -8,7 +8,7 @@ import org.junit.Test
 class SettingsCatalogTest {
 
     @Test
-    fun `primary profile in advanced debug build sees every category in group order`() {
+    fun `primary profile in advanced debug build sees every visible category in group order`() {
         val categories = visibleSettingsCategories(
             isPrimaryProfile = true,
             isEssentialMode = false,
@@ -17,8 +17,6 @@ class SettingsCatalogTest {
 
         assertEquals(
             listOf(
-                SettingsCategory.ACCOUNT,
-                SettingsCategory.PROFILES,
                 SettingsCategory.APPEARANCE,
                 SettingsCategory.LAYOUT,
                 SettingsCategory.CONTENT_DISCOVERY,
@@ -31,6 +29,14 @@ class SettingsCatalogTest {
             ),
             categories
         )
+    }
+
+    @Test
+    fun `account and profiles are hidden for every profile and mode`() {
+        allCombinations().forEach { categories ->
+            assertFalse(SettingsCategory.ACCOUNT in categories)
+            assertFalse(SettingsCategory.PROFILES in categories)
+        }
     }
 
     @Test
@@ -89,7 +95,6 @@ class SettingsCatalogTest {
 
         assertEquals(
             listOf(
-                SettingsCategory.APPEARANCE,
                 SettingsCategory.CONTENT_DISCOVERY,
                 SettingsCategory.INTEGRATION,
                 SettingsCategory.ADVANCED
@@ -119,8 +124,8 @@ class SettingsCatalogTest {
             assertFalse(SettingsCategory.WATCH_PARTY in unavailable)
         }
         assertEquals(
-            listOf(SettingsCategory.ACCOUNT, SettingsCategory.PROFILES, SettingsCategory.WATCH_PARTY),
-            visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = true).take(3)
+            listOf(SettingsCategory.WATCH_PARTY, SettingsCategory.APPEARANCE),
+            visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = true).take(2)
         )
     }
 

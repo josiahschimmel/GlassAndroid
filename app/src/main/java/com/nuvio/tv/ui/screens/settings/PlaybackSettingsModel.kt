@@ -36,9 +36,16 @@ internal enum class PlaybackSection(
     P2P(R.string.settings_p2p_title, R.string.settings_p2p_subtitle, Icons.Default.Hub)
 }
 
+// Glass: the P2P/torrent settings section is hidden. P2P stays off by default and the engine is untouched.
+internal const val GLASS_SHOW_P2P_SETTINGS = false
+
 internal fun visiblePlaybackSections(settings: PlayerSettings): List<PlaybackSection> =
     PlaybackSection.entries.filter { section ->
-        section != PlaybackSection.BUFFER_NETWORK || settings.usesExoPlayerEngine
+        when (section) {
+            PlaybackSection.BUFFER_NETWORK -> settings.usesExoPlayerEngine
+            PlaybackSection.P2P -> GLASS_SHOW_P2P_SETTINGS
+            else -> true
+        }
     }
 
 internal val PlayerSettings.usesExoPlayerEngine: Boolean

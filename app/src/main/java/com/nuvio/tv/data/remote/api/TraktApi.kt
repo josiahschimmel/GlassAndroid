@@ -45,26 +45,38 @@ import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.PUT
 import retrofit2.http.Query
+import retrofit2.http.Url
 
 interface TraktApi {
+
+    companion object {
+        // Token, refresh and revoke go to auth.trakt.tv (Trakt enforces this from Feb 1, 2027).
+        // Device-code requests and the regular API stay on api.trakt.tv.
+        const val OAUTH_DEVICE_TOKEN_URL = "https://auth.trakt.tv/oauth/device/token"
+        const val OAUTH_TOKEN_URL = "https://auth.trakt.tv/oauth/token"
+        const val OAUTH_REVOKE_URL = "https://auth.trakt.tv/oauth/revoke"
+    }
 
     @POST("oauth/device/code")
     suspend fun requestDeviceCode(
         @Body body: TraktDeviceCodeRequestDto
     ): Response<TraktDeviceCodeResponseDto>
 
-    @POST("oauth/device/token")
+    @POST
     suspend fun requestDeviceToken(
+        @Url url: String,
         @Body body: TraktDeviceTokenRequestDto
     ): Response<TraktTokenResponseDto>
 
-    @POST("oauth/token")
+    @POST
     suspend fun refreshToken(
+        @Url url: String,
         @Body body: TraktRefreshTokenRequestDto
     ): Response<TraktTokenResponseDto>
 
-    @POST("oauth/revoke")
+    @POST
     suspend fun revokeToken(
+        @Url url: String,
         @Body body: TraktRevokeRequestDto
     ): Response<Unit>
 

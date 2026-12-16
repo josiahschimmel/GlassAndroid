@@ -124,6 +124,9 @@ internal data class SettingsSectionSpec(
     val destination: SettingsSectionDestination
 )
 
+private const val GLASS_SHOW_DEBRID_INTEGRATION = false
+private const val GLASS_SHOW_MDBLIST_INTEGRATION = false
+
 private const val SETTINGS_DETAIL_FOCUS_DELAY_MS = 120L
 // The rail gets the same treatment as the options pane: bring the item into view, then keep
 // asking for a short while as it settles.
@@ -1079,7 +1082,7 @@ private fun IntegrationSettingsContent(
     }
     val hubEntryTargetSection = hubReturnSection.takeIf {
         it != IntegrationSettingsSection.Hub
-    } ?: IntegrationSettingsSection.Debrid
+    } ?: if (GLASS_SHOW_DEBRID_INTEGRATION) IntegrationSettingsSection.Debrid else IntegrationSettingsSection.Tmdb
 
     LaunchedEffect(selectedSection, autoFocusEnabled) {
         if (!autoFocusEnabled) return@LaunchedEffect
@@ -1115,18 +1118,21 @@ private fun IntegrationSettingsContent(
                             state = integrationHubState,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            item(key = "integration_hub_debrid") {
-                                SettingsActionRow(
-                                    title = stringResource(R.string.debrid_title),
-                                    subtitle = stringResource(R.string.settings_debrid_subtitle),
-                                    leadingIcon = Icons.Default.CloudDownload,
-                                    onClick = { onSelectSection(IntegrationSettingsSection.Debrid) },
-                                    modifier = if (hubEntryTargetSection == IntegrationSettingsSection.Debrid) {
-                                        Modifier.focusRequester(hubEntryFocusRequester)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
+                            // Glass: Debrid and MDBList are hidden; their sections stay wired up behind these flags.
+                            if (GLASS_SHOW_DEBRID_INTEGRATION) {
+                                item(key = "integration_hub_debrid") {
+                                    SettingsActionRow(
+                                        title = stringResource(R.string.debrid_title),
+                                        subtitle = stringResource(R.string.settings_debrid_subtitle),
+                                        leadingIcon = Icons.Default.CloudDownload,
+                                        onClick = { onSelectSection(IntegrationSettingsSection.Debrid) },
+                                        modifier = if (hubEntryTargetSection == IntegrationSettingsSection.Debrid) {
+                                            Modifier.focusRequester(hubEntryFocusRequester)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                }
                             }
                             item(key = "integration_hub_tmdb") {
                                 SettingsActionRow(
@@ -1141,18 +1147,20 @@ private fun IntegrationSettingsContent(
                                     }
                                 )
                             }
-                            item(key = "integration_hub_mdblist") {
-                                SettingsActionRow(
-                                    title = stringResource(R.string.mdblist_title),
-                                    subtitle = stringResource(R.string.settings_mdblist_subtitle),
-                                    leadingRawIconRes = R.raw.mdblist_logo,
-                                    onClick = { onSelectSection(IntegrationSettingsSection.MdbList) },
-                                    modifier = if (hubEntryTargetSection == IntegrationSettingsSection.MdbList) {
-                                        Modifier.focusRequester(hubEntryFocusRequester)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
+                            if (GLASS_SHOW_MDBLIST_INTEGRATION) {
+                                item(key = "integration_hub_mdblist") {
+                                    SettingsActionRow(
+                                        title = stringResource(R.string.mdblist_title),
+                                        subtitle = stringResource(R.string.settings_mdblist_subtitle),
+                                        leadingRawIconRes = R.raw.mdblist_logo,
+                                        onClick = { onSelectSection(IntegrationSettingsSection.MdbList) },
+                                        modifier = if (hubEntryTargetSection == IntegrationSettingsSection.MdbList) {
+                                            Modifier.focusRequester(hubEntryFocusRequester)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                }
                             }
                             item(key = "integration_hub_animeskip") {
                                 SettingsActionRow(

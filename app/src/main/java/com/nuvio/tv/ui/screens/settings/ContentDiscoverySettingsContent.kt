@@ -114,13 +114,16 @@ private fun ContentDiscoveryHub(
                     Modifier
                 }
             )
-            SettingsActionRow(
-                title = stringResource(R.string.settings_media_servers),
-                subtitle = stringResource(R.string.settings_media_servers_subtitle),
-                onClick = onNavigateToServers,
-                leadingIcon = Icons.Default.Dns,
-                modifier = Modifier.focusRequester(serversFocusRequester)
-            )
+            // Glass: Jellyfin/Emby media servers are hidden; the pages stay wired up behind this flag.
+            if (GLASS_SHOW_MEDIA_SERVERS) {
+                SettingsActionRow(
+                    title = stringResource(R.string.settings_media_servers),
+                    subtitle = stringResource(R.string.settings_media_servers_subtitle),
+                    onClick = onNavigateToServers,
+                    leadingIcon = Icons.Default.Dns,
+                    modifier = Modifier.focusRequester(serversFocusRequester)
+                )
+            }
             if (showPlugins) {
                 SettingsActionRow(
                     title = stringResource(R.string.plugin_title),
@@ -139,3 +142,4 @@ private fun ContentDiscoveryHub(
 }
 
 private const val SERVERS_PAGE = "servers"
+private const val GLASS_SHOW_MEDIA_SERVERS = false
