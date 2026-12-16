@@ -103,9 +103,10 @@ jobs:
           apks=("${apk_dir}"/*.apk)
           (( ${#apks[@]} > 0 )) || { echo "::error::No APKs built"; exit 1; }
 
+          # List once into a variable: piping unzip straight into grep -q trips pipefail via SIGPIPE.
           check_lib() {
             local apk="$1" pattern="$2" label="$3"
-            if unzip -l "${apk}" | awk '{print $4}' | grep -Eq "${pattern}"; then
+            if grep -Eq "${pattern}" <<< "${entries}"; then
               echo "  ok: ${label}"
             else
               echo "::error::$(basename "${apk}") is missing ${label} (${pattern})"
@@ -116,10 +117,11 @@ jobs:
           status=0
           for apk in "${apks[@]}"; do
             echo "== $(basename "${apk}") ($(stat -c %s "${apk}") bytes)"
+            entries="$(unzip -Z1 "${apk}")"
             check_lib "${apk}" '^lib/[^/]+/libdovi_bridge\.so$' libdovi_bridge.so || status=1
             check_lib "${apk}" '^lib/[^/]+/libffmpegJNI\.so$' 'FFmpeg decoder (libffmpegJNI.so)' || status=1
             check_lib "${apk}" '^lib/[^/]+/libmpv\.so$' libmpv.so || status=1
-            unzip -l "${apk}" | awk '{print $4}' | grep -E '^lib/[^/]+/lib(dovi_bridge|ffmpegJNI|mpv|av[a-z]+|sw[a-z]+)\.so$' | sed 's/^/    /' || true
+            grep -E '^lib/[^/]+/lib(dovi_bridge|ffmpegJNI|mpv)\.so$' <<< "${entries}" | sed 's/^/    /' || true
             "${build_tools}/apksigner" verify --print-certs "${apk}" | grep -E 'Signer #1 certificate (DN|SHA-256 digest)'
             "${build_tools}/aapt" dump badging "${apk}" | grep -E '^package:' | sed -E 's/ (platformBuildVersion|compileSdk)[^ ]*//g'
           done
