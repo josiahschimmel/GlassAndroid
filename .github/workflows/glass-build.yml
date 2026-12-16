@@ -94,6 +94,17 @@ jobs:
       - name: Unit tests
         run: ./gradlew :app:testFullReleaseUnitTest --stacktrace
 
+      - name: Upload unit test results
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: glass-${{ github.run_number }}-test-results
+          path: |
+            app/build/test-results/testFullReleaseUnitTest/
+            app/build/reports/tests/testFullReleaseUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Assemble full release APKs
         run: ./gradlew :app:assembleFullRelease --stacktrace
 
