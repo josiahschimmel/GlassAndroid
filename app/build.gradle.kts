@@ -116,14 +116,17 @@ val useLocalFfmpegDecoder = truthy(
         ?: env("USE_LOCAL_FFMPEG_DECODER")
         ?: localProperties.getProperty("USE_LOCAL_FFMPEG_DECODER")
 )
-val releaseStoreFilePath = env("NUVIO_RELEASE_STORE_FILE")
-    ?: localProperties.getProperty("NUVIO_RELEASE_STORE_FILE")
-val releaseKeyAliasValue = env("NUVIO_RELEASE_KEY_ALIAS")
-    ?: localProperties.getProperty("NUVIO_RELEASE_KEY_ALIAS", "nuviotv")
-val releaseKeyPasswordValue = env("NUVIO_RELEASE_KEY_PASSWORD")
-    ?: localProperties.getProperty("NUVIO_RELEASE_KEY_PASSWORD", "815787")
-val releaseStorePasswordValue = env("NUVIO_RELEASE_STORE_PASSWORD")
-    ?: localProperties.getProperty("NUVIO_RELEASE_STORE_PASSWORD", "815787")
+// Glass signing: GLASS_* env vars win, then the upstream NUVIO_* env vars, then local.properties (same names).
+fun signingValue(glassName: String, nuvioName: String): String? =
+    env(glassName)?.takeIf { it.isNotBlank() }
+        ?: env(nuvioName)?.takeIf { it.isNotBlank() }
+        ?: localProperties.getProperty(glassName)?.takeIf { it.isNotBlank() }
+        ?: localProperties.getProperty(nuvioName)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFilePath = signingValue("GLASS_KEYSTORE_FILE", "NUVIO_RELEASE_STORE_FILE")
+val releaseKeyAliasValue = signingValue("GLASS_KEY_ALIAS", "NUVIO_RELEASE_KEY_ALIAS") ?: "nuviotv"
+val releaseKeyPasswordValue = signingValue("GLASS_KEY_PASSWORD", "NUVIO_RELEASE_KEY_PASSWORD") ?: "815787"
+val releaseStorePasswordValue = signingValue("GLASS_STORE_PASSWORD", "NUVIO_RELEASE_STORE_PASSWORD") ?: "815787"
 
 android {
     namespace = "com.nuvio.tv"
@@ -131,12 +134,12 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.nuvio.tv"
+        applicationId = "com.josiahschimmel.glass"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1081
-        versionName = "1.1.1"
+        versionCode = 1
+        versionName = "0.1"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -177,8 +180,8 @@ android {
         buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
 
         // In-app updater (GitHub Releases)
-        buildConfigField("String", "GITHUB_OWNER", "\"NuvioMedia\"")
-        buildConfigField("String", "GITHUB_REPO", "\"NuvioTV\"")
+        buildConfigField("String", "GITHUB_OWNER", "\"josiahschimmel\"")
+        buildConfigField("String", "GITHUB_REPO", "\"GlassAndroid\"")
     }
 
     flavorDimensions += "distribution"
@@ -186,7 +189,8 @@ android {
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
+            // Glass: in-app updater disabled (upstream pointed at NuvioMedia/NuvioTV releases).
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
@@ -363,10 +367,6 @@ android {
 }
 
 androidComponents {
-    onVariants(selector().withBuildType("debug")) { variant ->
-        val isPlaystore = variant.productFlavors.any { it.second == "playstore" }
-        variant.applicationId.set(if (isPlaystore) "com.nuvio.appdebug" else "com.nuviodebug.com")
-    }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->
         // AGP makes no ART profile for debuggable variants, and ART ignores .dm files for them anyway.

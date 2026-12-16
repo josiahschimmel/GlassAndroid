@@ -51,6 +51,8 @@ import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.account.InputField
 
+private const val GLASS_SHOW_DEBUG_MEMBER_TIER = false
+
 @Composable
 fun DebugSettingsContent(
     viewModel: DebugSettingsViewModel = hiltViewModel()
@@ -144,11 +146,14 @@ fun DebugSettingsContent(
                 )
             }
 
-            item(key = "debug_member_tier") {
-                DebugMemberTierCard(
-                    selectedTier = uiState.memberTier,
-                    onTierSelected = { viewModel.onEvent(DebugSettingsEvent.SelectMemberTier(it)) }
-                )
+            // Glass: Nuvio membership tiers don't apply; keep the card hidden.
+            if (GLASS_SHOW_DEBUG_MEMBER_TIER) {
+                item(key = "debug_member_tier") {
+                    DebugMemberTierCard(
+                        selectedTier = uiState.memberTier,
+                        onTierSelected = { viewModel.onEvent(DebugSettingsEvent.SelectMemberTier(it)) }
+                    )
+                }
             }
 
             item(key = "debug_toggle_compose_highlighter") {

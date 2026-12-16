@@ -234,6 +234,10 @@ private const val SIDEBAR_AUTO_COLLAPSE_DELAY_MS = 3_000L
 
 private const val MAX_SUPPORTED_FONT_SCALE = 1.15f
 
+// Glass: skip the Nuvio account QR sign-in screen on first launch so a fresh install goes
+// straight to profiles/home. Sign-in is still reachable from Settings.
+private const val GLASS_SHOW_AUTH_QR_ON_FIRST_LAUNCH = false
+
 data class DrawerItem(
     val route: String,
     val label: String,
@@ -745,6 +749,7 @@ open class MainActivity : ComponentActivity() {
                     if (!surfaceContentReady) {
                         // Still loading auth state; nothing to show yet.
                     } else if (
+                        GLASS_SHOW_AUTH_QR_ON_FIRST_LAUNCH &&
                         hasSeenAuthQrOnFirstLaunch == false &&
                         authState !is AuthState.FullAccount &&
                         !onboardingCompletedThisSession
