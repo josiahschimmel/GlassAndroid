@@ -90,8 +90,12 @@ jobs:
             echo "GLASS_STORE_PASSWORD=${store_pass}"
           } >> "${GITHUB_ENV}"
 
-      - name: Unit tests and full release APKs
-        run: ./gradlew :app:testFullReleaseUnitTest :app:assembleFullRelease --stacktrace
+      # Separate steps so R8 minification doesn't compete with the unit tests for the runner's CPUs.
+      - name: Unit tests
+        run: ./gradlew :app:testFullReleaseUnitTest --stacktrace
+
+      - name: Assemble full release APKs
+        run: ./gradlew :app:assembleFullRelease --stacktrace
 
       - name: Verify APKs
         run: |
