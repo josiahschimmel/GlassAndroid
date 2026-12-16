@@ -111,7 +111,17 @@ jobs:
       - name: Verify APKs
         run: |
           set -euo pipefail
-          build_tools="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)"
+          build_tools=""
+          for dir in $(ls -d "${ANDROID_HOME}"/build-tools/* | sort -Vr); do
+            if [[ -x "${dir}/apksigner" && ( -x "${dir}/aapt" || -x "${dir}/aapt2" ) ]]; then
+              build_tools="${dir}"
+              break
+            fi
+          done
+          [[ -n "${build_tools}" ]] || { echo "::error::No build-tools with apksigner and aapt found"; exit 1; }
+          aapt_bin="${build_tools}/aapt"
+          [[ -x "${aapt_bin}" ]] || aapt_bin="${build_tools}/aapt2"
+          echo "Using ${build_tools} ($(basename "${aapt_bin}"))"
           apk_dir=app/build/outputs/apk/full/release
           ls -l "${apk_dir}"
           shopt -s nullglob
@@ -137,8 +147,20 @@ jobs:
             check_lib "${apk}" '^lib/[^/]+/libffmpegJNI\.so$' 'FFmpeg decoder (libffmpegJNI.so)' || status=1
             check_lib "${apk}" '^lib/[^/]+/libmpv\.so$' libmpv.so || status=1
             grep -E '^lib/[^/]+/lib(dovi_bridge|ffmpegJNI|mpv)\.so$' <<< "${entries}" | sed 's/^/    /' || true
-            "${build_tools}/apksigner" verify --print-certs "${apk}" | grep -E 'Signer #1 certificate (DN|SHA-256 digest)'
-            "${build_tools}/aapt" dump badging "${apk}" | grep -E '^package:' | sed -E 's/ (platformBuildVersion|compileSdk)[^ ]*//g'
+            if certs="$("${build_tools}/apksigner" verify --print-certs "${apk}" 2>&1)"; then
+              grep -E 'Signer #1 certificate (DN|SHA-256 digest)' <<< "${certs}" || echo "${certs}"
+            else
+              echo "::error::apksigner verify failed for $(basename "${apk}")"
+              echo "${certs}"
+              status=1
+            fi
+            if badging="$("${aapt_bin}" dump badging "${apk}" 2>&1)"; then
+              grep -E '^package:' <<< "${badging}" | sed -E 's/ (platformBuildVersion|compileSdk)[^ ]*//g' || echo "${badging}" | head -5
+            else
+              echo "::error::aapt dump badging failed for $(basename "${apk}")"
+              echo "${badging}" | head -20
+              status=1
+            fi
           done
           exit "${status}"
 
