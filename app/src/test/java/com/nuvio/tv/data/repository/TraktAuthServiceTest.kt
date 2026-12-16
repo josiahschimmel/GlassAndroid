@@ -10,13 +10,21 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
+import com.nuvio.tv.BuildConfig
 import org.junit.Assert.assertFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import retrofit2.Response
 
 class TraktAuthServiceTest {
     @Test
     fun `refresh token 400 clears credentials and prevents another refresh`() = runTest {
+        // refreshTokenIfNeeded() is a no-op without both Trakt credentials. Glass builds without a
+        // client secret until Trakt auth moves to PKCE (PR 2), so skip instead of failing there.
+        assumeTrue(
+            "TRAKT_CLIENT_ID/TRAKT_CLIENT_SECRET not configured",
+            BuildConfig.TRAKT_CLIENT_ID.isNotBlank() && BuildConfig.TRAKT_CLIENT_SECRET.isNotBlank()
+        )
         val traktApi = mockk<TraktApi>()
         val traktAuthDataStore = mockk<TraktAuthDataStore>()
         val authSessionNoticeDataStore = mockk<AuthSessionNoticeDataStore>()

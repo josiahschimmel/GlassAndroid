@@ -1,5 +1,6 @@
 package com.nuvio.tv.updater
 
+import com.nuvio.tv.core.build.AppFeaturePolicy
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -80,6 +81,7 @@ class UpdateJobService : JobService() {
     }
 
     private suspend fun checkAndDownload(entryPoint: UpdateJobEntryPoint) {
+        if (!AppFeaturePolicy.inAppUpdatesEnabled) return
         val preferences = entryPoint.updatePreferences()
         val autoInstallEnabled = preferences.autoInstallEnabled.first()
         if (!preferences.updateBannerEnabled.first() && !autoInstallEnabled) return

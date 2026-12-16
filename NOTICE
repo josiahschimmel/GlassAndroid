@@ -1,0 +1,15 @@
+Glass for Android
+Copyright (C) 2026 Josiah Schimmel
+
+Glass is a fork of NuvioTV (https://github.com/NuvioMedia/NuvioTV),
+Copyright (C) the NuvioTV contributors, licensed under the GNU General
+Public License v3.0. Glass is distributed under the same license; see
+LICENSE for the full text.
+
+This fork is based on NuvioTV 1.1.1 (commit 4cb3e3492a1e17a911702e74926bedecd593edea).
+Changes from upstream are recorded in this repository's git history.
+
+Third-party components bundled with NuvioTV (Media3/ExoPlayer forks,
+FFmpeg decoder, libass, libmpv, libdovi and others) keep their own
+licenses; see the in-app "Licenses & attributions" screen and the
+upstream repository for details.
