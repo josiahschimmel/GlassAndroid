@@ -62,7 +62,13 @@ class TmdbService @Inject constructor(
         val requestKey = cacheKey
         val requestDeferred = CompletableDeferred<Int?>()
         imdbToTmdbInFlight.putIfAbsent(requestKey, requestDeferred)?.let { existing ->
-            return@withContext existing.await()
+            when (val shared = existing.awaitShared()) {
+                is SharedAwait.Value -> return@withContext shared.value
+                SharedAwait.Abandoned -> {
+                    imdbToTmdbInFlight.remove(requestKey, existing)
+                    return@withContext imdbToTmdb(imdbId, mediaType)
+                }
+            }
         }
 
         try {
@@ -143,7 +149,13 @@ class TmdbService @Inject constructor(
         val requestKey = cacheKey
         val requestDeferred = CompletableDeferred<String?>()
         tmdbToImdbInFlight.putIfAbsent(requestKey, requestDeferred)?.let { existing ->
-            return@withContext existing.await()
+            when (val shared = existing.awaitShared()) {
+                is SharedAwait.Value -> return@withContext shared.value
+                SharedAwait.Abandoned -> {
+                    tmdbToImdbInFlight.remove(requestKey, existing)
+                    return@withContext tmdbToImdb(tmdbId, mediaType)
+                }
+            }
         }
 
         try {

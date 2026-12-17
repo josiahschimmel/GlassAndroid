@@ -30,6 +30,10 @@
     <uses-feature
         android:name="android.software.leanback"
         android:required="false" />
+    <!-- ACCESS_WIFI_STATE would otherwise imply Wi-Fi is required; Ethernet-only TV boxes work fine. -->
+    <uses-feature
+        android:name="android.hardware.wifi"
+        android:required="false" />
 
     <application
         android:name=".NuvioApplication"
