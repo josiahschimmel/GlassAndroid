@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player.autosync
 
+import com.nuvio.tv.core.logging.urlForLog
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.extractor.text.CuesWithTiming
@@ -77,14 +78,14 @@ internal suspend fun replaceAutoSyncSidecarSubtitle(
             sidecar.downloadSubtitleBody(url = url, headers = headers)
         }
         if (rawBody != null) {
-            Log.d(TAG, "replacement using AutoSync cached body url=$url")
+            Log.d(TAG, "replacement using AutoSync cached body url=${url.urlForLog()}")
         }
 
         val parsed = withContext(AutomaticSubtitleSync.autoSyncDispatcher) {
             parseSidecarTimedCuesRobust(body, url).cues
         }
         if (parsed.isEmpty()) {
-            Log.w(TAG, "replacement parse empty url=$url; keeping $expectedCurrentUrl")
+            Log.w(TAG, "replacement parse empty url=${url.urlForLog()}; keeping ${expectedCurrentUrl.urlForLog()}")
             return false
         }
 

@@ -62,10 +62,9 @@ class ServerConfigurationStore @Inject constructor(
     private fun officialConfiguration() = ServerConfiguration(
         backendUrl = BuildConfig.SUPABASE_URL.trimEnd('/'),
         publishableKey = BuildConfig.SUPABASE_ANON_KEY,
-        capabilities = ServerCapabilities(
-            emailPasswordAuth = false,
-            tvLogin = true,
-            watchParty = true
+        capabilities = officialServerCapabilities(
+            backendUrl = BuildConfig.SUPABASE_URL,
+            publishableKey = BuildConfig.SUPABASE_ANON_KEY
         ),
         isCustom = false,
         fallbackBackendUrl = BuildConfig.SUPABASE_FALLBACK_URL.trim().trimEnd('/').takeIf { it.isNotBlank() },
@@ -84,4 +83,18 @@ class ServerConfigurationStore @Inject constructor(
         const val KEY_WATCH_PARTY = "watch_party"
         const val KEY_DISCOVERY_URL = "discovery_url"
     }
+}
+
+/**
+ * Capabilities of the built-in backend. Glass builds ship without SUPABASE_URL / SUPABASE_ANON_KEY,
+ * so TV login and Watch Party are only advertised when both are actually configured; otherwise
+ * their UI would be offered and every request would fail against a blank host.
+ */
+internal fun officialServerCapabilities(backendUrl: String, publishableKey: String): ServerCapabilities {
+    val configured = backendUrl.isNotBlank() && publishableKey.isNotBlank()
+    return ServerCapabilities(
+        emailPasswordAuth = false,
+        tvLogin = configured,
+        watchParty = configured
+    )
 }

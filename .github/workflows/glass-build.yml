@@ -43,6 +43,10 @@ jobs:
 
       - name: Write local.properties
         run: |
+          # Strip stray whitespace/newlines a pasted secret may carry; one would break the file.
+          TRAKT_CLIENT_ID="$(printf '%s' "${TRAKT_CLIENT_ID}" | tr -d '[:space:]')"
+          TRAKT_CLIENT_SECRET="$(printf '%s' "${TRAKT_CLIENT_SECRET}" | tr -d '[:space:]')"
+          TMDB_API_KEY="$(printf '%s' "${TMDB_API_KEY}" | tr -d '[:space:]')"
           {
             echo "DOVI_NATIVE_ENABLED=true"
             echo "DOVI_EXTRACTOR_HOOK_READY=true"
@@ -51,13 +55,23 @@ jobs:
             echo "TRAKT_CLIENT_SECRET=${TRAKT_CLIENT_SECRET}"
             echo "TMDB_API_KEY=${TMDB_API_KEY}"
           } > local.properties
-          for name in TRAKT_CLIENT_ID TRAKT_CLIENT_SECRET TMDB_API_KEY; do
+          # TRAKT_CLIENT_SECRET is optional: Glass is a client-ID-only (PKCE/public) Trakt app and
+          # omits client_secret from OAuth requests when it is blank, so it is not checked here.
+          for name in TRAKT_CLIENT_ID TMDB_API_KEY; do
             if [[ -z "${!name}" ]]; then
               echo "::notice::${name} secret is not set; building with an empty value."
             else
               echo "${name} secret is set."
             fi
           done
+          # Shape checks only; values are never printed. TMDB requests pass the key as the v3
+          # `api_key` query parameter, so a v4 read-access token (a long JWT) would be rejected.
+          if [[ -n "${TMDB_API_KEY}" && ! "${TMDB_API_KEY}" =~ ^[0-9a-fA-F]{32}$ ]]; then
+            echo "::warning::TMDB_API_KEY does not look like a 32-character TMDB v3 API key."
+          fi
+          if [[ -n "${TRAKT_CLIENT_ID}" && ! "${TRAKT_CLIENT_ID}" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            echo "::warning::TRAKT_CLIENT_ID does not look like a 64-character Trakt client ID."
+          fi
 
       - name: Configure signing
         run: |
