@@ -69,13 +69,12 @@ jobs:
           if [[ -n "${TMDB_API_KEY}" && ! "${TMDB_API_KEY}" =~ ^[0-9a-fA-F]{32}$ ]]; then
             echo "::warning::TMDB_API_KEY does not look like a 32-character TMDB v3 API key."
           fi
-          # Classic Trakt client IDs are 64 hex characters. Newer portal apps may differ, so this
-          # only reports length and character class (never the value) to help spot a bad paste.
-          if [[ -n "${TRAKT_CLIENT_ID}" && ! "${TRAKT_CLIENT_ID}" =~ ^[0-9a-fA-F]{64}$ ]]; then
-            if [[ "${TRAKT_CLIENT_ID}" =~ ^[0-9a-fA-F]+$ ]]; then kind="hex"
-            elif [[ "${TRAKT_CLIENT_ID}" =~ ^[0-9A-Za-z_-]+$ ]]; then kind="letters/digits/-/_"
+          # Accepted Trakt client IDs: 43-char base64url (developer.trakt.tv PKCE apps) or legacy
+          # 64-char hex. Anything else reports length and character class only, never the value.
+          if [[ -n "${TRAKT_CLIENT_ID}" && ! "${TRAKT_CLIENT_ID}" =~ ^([A-Za-z0-9_-]{43}|[0-9a-fA-F]{64})$ ]]; then
+            if [[ "${TRAKT_CLIENT_ID}" =~ ^[A-Za-z0-9_-]+$ ]]; then kind="letters/digits/-/_"
             else kind="contains other characters (quotes, spaces, URL or label?)"; fi
-            echo "::notice::TRAKT_CLIENT_ID is ${#TRAKT_CLIENT_ID} characters, ${kind}; classic Trakt client IDs are 64 hex characters. If Trakt sign-in fails, re-copy the Client ID from your Trakt app page."
+            echo "::warning::TRAKT_CLIENT_ID is ${#TRAKT_CLIENT_ID} characters, ${kind}; expected a 43-character base64url (PKCE) or 64-character hex Trakt client ID."
           fi
 
       - name: Configure signing
