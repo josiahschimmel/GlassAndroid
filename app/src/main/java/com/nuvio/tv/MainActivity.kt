@@ -150,12 +150,14 @@ import com.nuvio.tv.core.sync.ProfileSyncService
 import com.nuvio.tv.core.sync.StartupSyncService
 import com.nuvio.tv.core.tracking.TrackingProgressRefreshCoordinator
 import com.nuvio.tv.core.tracking.TrackingRefreshIntent
+import com.nuvio.tv.data.local.AddonPreferences
 import com.nuvio.tv.data.local.AppOnboardingDataStore
 import com.nuvio.tv.data.local.AuthSessionNoticeDataStore
 import com.nuvio.tv.data.local.ExperienceModeDataStore
 import com.nuvio.tv.data.local.LayoutPreferenceDataStore
 import com.nuvio.tv.data.local.StartupAuthNotice
 import com.nuvio.tv.data.local.ThemeDataStore
+import com.nuvio.tv.data.local.TraktAuthDataStore
 import com.nuvio.tv.data.repository.MemberAccessRepository
 import com.nuvio.tv.data.remote.supabase.AvatarRepository
 import com.nuvio.tv.domain.model.AppFont
@@ -166,6 +168,11 @@ import com.nuvio.tv.domain.model.CardDepthStyle
 import com.nuvio.tv.domain.model.CosmeticEntitlement
 import com.nuvio.tv.domain.model.DiscoverLocation
 import com.nuvio.tv.domain.model.ExperienceMode
+import com.nuvio.tv.domain.model.HomeLayout
+import com.nuvio.tv.ui.screens.onboarding.GlassOnboardingDecision
+import com.nuvio.tv.ui.screens.onboarding.GlassOnboardingScreen
+import com.nuvio.tv.ui.screens.onboarding.decideGlassOnboarding
+import com.nuvio.tv.ui.screens.onboarding.hasNonDefaultAddon
 import com.nuvio.tv.domain.model.MemberAccess
 import com.nuvio.tv.domain.model.ProfileBackgroundSelection
 import com.nuvio.tv.domain.model.resolveProfileBackgroundSelection
@@ -257,7 +264,7 @@ private data class MainUiPrefs(
     val experienceModeLoaded: Boolean = false,
     val addonSetupSkipped: Boolean = false,
     val sidebarCollapsed: Boolean = false,
-    val modernSidebarEnabled: Boolean = false,
+    val modernSidebarEnabled: Boolean = LayoutPreferenceDataStore.DEFAULT_MODERN_SIDEBAR_ENABLED,
     val modernSidebarBlurPref: Boolean = false,
     val discoverLocation: DiscoverLocation? = null,
     val smoothBringIntoViewEnabled: Boolean = true,
@@ -286,6 +293,12 @@ open class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var addonRepository: AddonRepository
+
+    @Inject
+    lateinit var addonPreferences: AddonPreferences
+
+    @Inject
+    lateinit var traktAuthDataStore: TraktAuthDataStore
 
     @Inject
     lateinit var trackingProgressRefreshCoordinator: TrackingProgressRefreshCoordinator
@@ -610,6 +623,60 @@ open class MainActivity : ComponentActivity() {
                     addonRepository.getInstalledAddons()
                 }.collectAsState(initial = null)
             }
+
+            // Glass onboarding gate. The raw stored URL list is used rather than installedAddons,
+            // whose first value is an empty placeholder before manifests load.
+            val glassOnboardingCompleted by remember(appOnboardingDataStore) {
+                appOnboardingDataStore.glassOnboardingCompleted.map<Boolean, Boolean?> { it }
+            }.collectAsState(initial = null)
+            val installedAddonUrlsForGlass by key(activeProfileId, startupSession) {
+                remember(addonPreferences) {
+                    addonPreferences.installedAddonUrls.map<List<String>, List<String>?> { it }
+                }.collectAsState(initial = null)
+            }
+            val traktConnectedForGlass by key(activeProfileId, startupSession) {
+                remember(traktAuthDataStore) {
+                    traktAuthDataStore.isAuthenticated.map<Boolean, Boolean?> { it }
+                }.collectAsState(initial = null)
+            }
+            val glassHasNonDefaultAddon = installedAddonUrlsForGlass?.let { urls ->
+                hasNonDefaultAddon(urls, addonPreferences.getDefaultAddons())
+            }
+            // Decided once per launch from what is stored, so connecting Trakt during onboarding
+            // finishes it normally instead of being mistaken for an already-configured install.
+            var glassOnboardingDecision by remember { mutableStateOf<GlassOnboardingDecision?>(null) }
+            var glassOnboardingFinishedThisSession by remember { mutableStateOf(false) }
+            LaunchedEffect(
+                glassOnboardingCompleted,
+                glassHasNonDefaultAddon,
+                traktConnectedForGlass,
+                mainUiPrefs.hasChosenLayout,
+                mainUiPrefs.experienceModeLoaded
+            ) {
+                if (glassOnboardingDecision != null) return@LaunchedEffect
+                val completed = glassOnboardingCompleted ?: return@LaunchedEffect
+                val hasAddon = glassHasNonDefaultAddon ?: return@LaunchedEffect
+                val traktConnected = traktConnectedForGlass ?: return@LaunchedEffect
+                val layoutChosen = mainUiPrefs.hasChosenLayout ?: return@LaunchedEffect
+                if (!mainUiPrefs.experienceModeLoaded) return@LaunchedEffect
+                val decision = decideGlassOnboarding(
+                    completed = completed,
+                    hasNonDefaultAddon = hasAddon,
+                    traktConnected = traktConnected,
+                    existingConfiguredInstall = layoutChosen
+                )
+                if (decision == GlassOnboardingDecision.CompleteSilently) {
+                    // Never show Nuvio's experience/layout pickers to an install Glass treats as set up.
+                    if (mainUiPrefs.experienceMode == null) {
+                        experienceModeDataStore.setMode(ExperienceMode.ADVANCED)
+                    }
+                    if (!layoutChosen) {
+                        layoutPreferenceDataStore.setLayout(HomeLayout.MODERN)
+                    }
+                    appOnboardingDataStore.setGlassOnboardingCompleted(true)
+                }
+                glassOnboardingDecision = decision
+            }
             val discoverLocation = mainUiPrefs.discoverLocation
 
             NuvioTheme(
@@ -830,7 +897,26 @@ open class MainActivity : ComponentActivity() {
 
                     val layoutChosen = mainUiPrefs.hasChosenLayout
                     val prefsLoading = layoutChosen == null || !mainUiPrefs.experienceModeLoaded || installedAddons == null
-                    if (!prefsLoading) {
+                    val glassDecision = glassOnboardingDecision
+                    val showGlassOnboarding = glassDecision is GlassOnboardingDecision.Show &&
+                        !glassOnboardingFinishedThisSession
+                    if (!prefsLoading && showGlassOnboarding) {
+                        // Replaces Nuvio's experience-mode and layout pickers on first launch.
+                        startupDestination = StartupDestination.Setup
+                        GlassOnboardingScreen(
+                            initialStep = (glassDecision as GlassOnboardingDecision.Show).step,
+                            hasNonDefaultAddon = glassHasNonDefaultAddon == true,
+                            onFinished = {
+                                lifecycleScope.launch {
+                                    experienceModeDataStore.setMode(ExperienceMode.ADVANCED)
+                                    layoutPreferenceDataStore.setLayout(HomeLayout.MODERN)
+                                    appOnboardingDataStore.setGlassOnboardingCompleted(true)
+                                    glassOnboardingFinishedThisSession = true
+                                }
+                            }
+                        )
+                    }
+                    if (!prefsLoading && glassDecision != null && !showGlassOnboarding) {
                     val effectiveExperienceMode = mainUiPrefs.experienceMode
                         ?: if (layoutChosen) ExperienceMode.ADVANCED else null
                     val needsExperienceSelection = effectiveExperienceMode == null
@@ -869,7 +955,11 @@ open class MainActivity : ComponentActivity() {
                         mainUiPrefs.modernSidebarBlurPref && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
                     val hideBuiltInHeadersForFloatingPill = modernSidebarEnabled && !sidebarCollapsed
 
+                    // This block only runs once Glass onboarding is done (or was skipped/completed
+                    // silently), and that path stores ADVANCED + MODERN. Go straight Home so a
+                    // preference emission lagging behind those writes can't route to Nuvio's pickers.
                     val startDestination = when {
+                        glassDecision != null -> Screen.Home.route
                         needsExperienceSelection -> Screen.ExperienceModeSelection.route
                         layoutChosen -> Screen.Home.route
                         else -> Screen.LayoutSelection.route

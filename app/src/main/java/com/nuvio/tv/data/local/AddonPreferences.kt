@@ -25,6 +25,12 @@ class AddonPreferences @Inject constructor(
 ) {
     companion object {
         private const val FEATURE = "addon_preferences"
+
+        /** Addons every fresh install starts with (Cinemeta + OpenSubtitles). */
+        val DEFAULT_ADDON_URLS: Set<String> = setOf(
+            "https://v3-cinemeta.strem.io",
+            "https://opensubtitles-v3.strem.io"
+        )
     }
 
     private fun effectiveProfileId(): Int {
@@ -238,8 +244,5 @@ class AddonPreferences @Inject constructor(
         }
     }
 
-    private fun getDefaultAddons(): Set<String> = setOf(
-        "https://v3-cinemeta.strem.io",
-        "https://opensubtitles-v3.strem.io"
-    )
+    fun getDefaultAddons(): Set<String> = DEFAULT_ADDON_URLS
 }
