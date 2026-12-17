@@ -177,7 +177,8 @@ class TraktAuthService internal constructor(
         // Retry-After header when the server supplies a short back-off.
         suspend fun requestOnce(): Response<TraktDeviceCodeResponseDto> =
             traktApi.requestDeviceCode(
-                TraktDeviceCodeRequestDto(clientId = clientId)
+                url = TraktApi.OAUTH_DEVICE_CODE_URL,
+                body = TraktDeviceCodeRequestDto(clientId = clientId)
             )
 
         var response = try {

@@ -62,6 +62,9 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.compose.ui.focus.focusProperties
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
 import com.nuvio.tv.R
 import com.nuvio.tv.core.server.AddonWebConfigMode
 import com.nuvio.tv.ui.screens.addon.AddonManagerViewModel
@@ -261,6 +264,9 @@ private fun GlassTraktStep(
 ) {
     val state by viewModel.uiState.collectAsState()
     var finished by remember { mutableStateOf(false) }
+    // Until the auto-start below has run, a blank code just means "about to start", so the
+    // Get New Code button must not flash up (and grab focus) in the meantime.
+    var autoStartChecked by remember { mutableStateOf(false) }
     val actionFocusRequester = remember { FocusRequester() }
 
     fun finishOnce() {
@@ -282,12 +288,14 @@ private fun GlassTraktStep(
         ) {
             viewModel.onConnectClick()
         }
+        autoStartChecked = true
     }
     LaunchedEffect(state.mode) {
         if (state.mode == TraktConnectionMode.CONNECTED) finishOnce()
     }
 
-    val showGetNewCode = state.credentialsConfigured &&
+    val showGetNewCode = autoStartChecked &&
+        state.credentialsConfigured &&
         !state.isLoading &&
         state.mode != TraktConnectionMode.CONNECTED &&
         (state.deviceUserCode.isNullOrBlank() || (state.errorMessage != null && !state.isPolling))
@@ -446,49 +454,98 @@ private fun GlassButton(
     }
 }
 
+/**
+ * URL entry that is TV-safe: D-pad focus lands on a clickable shell, so passing over it does not
+ * pop the on-screen keyboard (Fire TV opens a full-screen IME) and Left/Right keep moving focus
+ * instead of the text cursor. OK starts editing; Done or moving focus away stops it.
+ */
 @Composable
 private fun GlassUrlField(
     value: String,
     onValueChange: (String) -> Unit,
     onDone: () -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val shellFocusRequester = remember { FocusRequester() }
+    val fieldFocusRequester = remember { FocusRequester() }
+    var editing by remember { mutableStateOf(false) }
+    var shellFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(editing) {
+        if (editing) {
+            runCatching { fieldFocusRequester.requestFocus() }
+            keyboardController?.show()
+        }
+    }
+
+    fun stopEditing(returnFocus: Boolean) {
+        if (!editing) return
+        editing = false
+        keyboardController?.hide()
+        if (returnFocus) runCatching { shellFocusRequester.requestFocus() }
+    }
+
+    val highlighted = shellFocused || editing
+    Surface(
+        onClick = { editing = true },
         modifier = Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .onFocusChanged { focused = it.isFocused },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
-        cursorBrush = SolidColor(Color.White),
-        decorationBox = { innerTextField ->
-            Box(
+            .focusRequester(shellFocusRequester)
+            .onFocusChanged { shellFocused = it.isFocused },
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Black.copy(alpha = 0.25f),
+            focusedContainerColor = Color.Black.copy(alpha = 0.25f)
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, GlassPanelBorder), shape = RoundedCornerShape(14.dp)),
+            focusedBorder = Border(BorderStroke(2.dp, GlassFocusRing), shape = RoundedCornerShape(14.dp))
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (editing) {
+                        Modifier.border(BorderStroke(2.dp, GlassFocusRing), RoundedCornerShape(14.dp))
+                    } else {
+                        Modifier
+                    }
+                )
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                    .border(
-                        BorderStroke(
-                            if (focused) 2.dp else 1.dp,
-                            if (focused) GlassFocusRing else GlassPanelBorder
-                        ),
-                        RoundedCornerShape(14.dp)
-                    )
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                if (value.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.addon_install_placeholder),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.45f)
-                    )
+                    .fillMaxWidth()
+                    .focusRequester(fieldFocusRequester)
+                    .focusProperties { canFocus = editing }
+                    .onFocusChanged { if (!it.isFocused) stopEditing(returnFocus = false) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        stopEditing(returnFocus = true)
+                        onDone()
+                    }
+                ),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                cursorBrush = SolidColor(if (editing) Color.White else Color.Transparent),
+                decorationBox = { innerTextField ->
+                    if (value.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.addon_install_placeholder),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = if (highlighted) 0.6f else 0.45f)
+                        )
+                    }
+                    innerTextField()
                 }
-                innerTextField()
-            }
+            )
         }
-    )
+    }
 }

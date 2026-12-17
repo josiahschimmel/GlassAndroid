@@ -50,15 +50,17 @@ import retrofit2.http.Url
 interface TraktApi {
 
     companion object {
-        // Token, refresh and revoke go to auth.trakt.tv (Trakt enforces this from Feb 1, 2027).
-        // Device-code requests and the regular API stay on api.trakt.tv.
+        // Every OAuth route (device code, device token, refresh, revoke) goes to auth.trakt.tv;
+        // the regular API stays on api.trakt.tv. Glass is a client-ID-only (public) Trakt app.
+        const val OAUTH_DEVICE_CODE_URL = "https://auth.trakt.tv/oauth/device/code"
         const val OAUTH_DEVICE_TOKEN_URL = "https://auth.trakt.tv/oauth/device/token"
         const val OAUTH_TOKEN_URL = "https://auth.trakt.tv/oauth/token"
         const val OAUTH_REVOKE_URL = "https://auth.trakt.tv/oauth/revoke"
     }
 
-    @POST("oauth/device/code")
+    @POST
     suspend fun requestDeviceCode(
+        @Url url: String,
         @Body body: TraktDeviceCodeRequestDto
     ): Response<TraktDeviceCodeResponseDto>
 

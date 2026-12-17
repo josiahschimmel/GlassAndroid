@@ -43,6 +43,10 @@ jobs:
 
       - name: Write local.properties
         run: |
+          # Strip stray whitespace/newlines a pasted secret may carry; one would break the file.
+          TRAKT_CLIENT_ID="$(printf '%s' "${TRAKT_CLIENT_ID}" | tr -d '[:space:]')"
+          TRAKT_CLIENT_SECRET="$(printf '%s' "${TRAKT_CLIENT_SECRET}" | tr -d '[:space:]')"
+          TMDB_API_KEY="$(printf '%s' "${TMDB_API_KEY}" | tr -d '[:space:]')"
           {
             echo "DOVI_NATIVE_ENABLED=true"
             echo "DOVI_EXTRACTOR_HOOK_READY=true"
@@ -51,13 +55,27 @@ jobs:
             echo "TRAKT_CLIENT_SECRET=${TRAKT_CLIENT_SECRET}"
             echo "TMDB_API_KEY=${TMDB_API_KEY}"
           } > local.properties
-          for name in TRAKT_CLIENT_ID TRAKT_CLIENT_SECRET TMDB_API_KEY; do
+          # TRAKT_CLIENT_SECRET is optional: Glass is a client-ID-only (PKCE/public) Trakt app and
+          # omits client_secret from OAuth requests when it is blank, so it is not checked here.
+          for name in TRAKT_CLIENT_ID TMDB_API_KEY; do
             if [[ -z "${!name}" ]]; then
               echo "::notice::${name} secret is not set; building with an empty value."
             else
               echo "${name} secret is set."
             fi
           done
+          # Shape checks only; values are never printed. TMDB requests pass the key as the v3
+          # `api_key` query parameter, so a v4 read-access token (a long JWT) would be rejected.
+          if [[ -n "${TMDB_API_KEY}" && ! "${TMDB_API_KEY}" =~ ^[0-9a-fA-F]{32}$ ]]; then
+            echo "::warning::TMDB_API_KEY does not look like a 32-character TMDB v3 API key."
+          fi
+          # Accepted Trakt client IDs: 43-char base64url (developer.trakt.tv PKCE apps) or legacy
+          # 64-char hex. Anything else reports length and character class only, never the value.
+          if [[ -n "${TRAKT_CLIENT_ID}" && ! "${TRAKT_CLIENT_ID}" =~ ^([A-Za-z0-9_-]{43}|[0-9a-fA-F]{64})$ ]]; then
+            if [[ "${TRAKT_CLIENT_ID}" =~ ^[A-Za-z0-9_-]+$ ]]; then kind="letters/digits/-/_"
+            else kind="contains other characters (quotes, spaces, URL or label?)"; fi
+            echo "::warning::TRAKT_CLIENT_ID is ${#TRAKT_CLIENT_ID} characters, ${kind}; expected a 43-character base64url (PKCE) or 64-character hex Trakt client ID."
+          fi
 
       - name: Configure signing
         run: |

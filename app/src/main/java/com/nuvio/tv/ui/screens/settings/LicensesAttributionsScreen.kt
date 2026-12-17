@@ -4,8 +4,6 @@ package com.nuvio.tv.ui.screens.settings
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
@@ -60,13 +58,16 @@ import androidx.tv.material3.Text
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
+import com.nuvio.tv.core.util.openExternalUrl
 import com.nuvio.tv.core.cloud.PremiumizeCloudLibraryPosterUrl
 import com.nuvio.tv.core.cloud.TorboxCloudLibraryPosterUrl
 import com.nuvio.tv.core.cloud.cloudLibraryDisplayArtworkUrl
 import com.nuvio.tv.ui.util.rememberRawSvgPainter
 
 private const val NuvioRepositoryUrl = "https://github.com/NuvioMedia/NuvioTV"
+private val GlassRepositoryUrl = "https://github.com/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}"
 private const val TmdbUrl = "https://www.themoviedb.org"
 private const val TraktUrl = "https://trakt.tv"
 private const val SimklUrl = "https://simkl.com"
@@ -176,9 +177,10 @@ private fun LicensesAttributionsDetailsPanel(
                     title = stringResource(R.string.licenses_attributions_section_app)
                 ) {
                     AttributionDetailRow(
-                        item = appLicenseItem(),
+                        item = glassLicenseItem(),
                         modifier = Modifier.focusRequester(firstFocusRequester)
                     )
+                    AttributionDetailRow(item = appLicenseItem())
                 }
 
                 AttributionSection(
@@ -242,7 +244,7 @@ private fun AttributionDetailRow(
 
     Card(
         onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
+            context.openExternalUrl(item.url)
         },
         modifier = modifier
             .fillMaxWidth()
@@ -348,6 +350,14 @@ private fun rememberUrlSvgPainter(url: String): Painter {
     }
     return rememberAsyncImagePainter(model = request)
 }
+
+/** Glass's own source (GPL-3.0 §6): Glass is a modified version of Nuvio TV. */
+@Composable
+private fun glassLicenseItem() = LicenseAttributionItem(
+    title = stringResource(R.string.licenses_attributions_glass_title),
+    body = stringResource(R.string.licenses_attributions_glass_body),
+    url = GlassRepositoryUrl
+)
 
 @Composable
 private fun appLicenseItem() = LicenseAttributionItem(
