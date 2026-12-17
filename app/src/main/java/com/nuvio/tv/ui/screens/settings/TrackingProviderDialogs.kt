@@ -287,7 +287,9 @@ internal fun TrackingDeviceAuthContent(
     onStartConnection: () -> Unit,
     onRetryPolling: () -> Unit,
     onDismiss: () -> Unit,
-    logoLabel: String? = null
+    logoLabel: String? = null,
+    // Onboarding draws its own actions (no Cancel), so it turns this row off.
+    showActions: Boolean = true
 ) {
     TrackingProviderWordmark(logo, logoContentDescription, logoLabel)
     when {
@@ -421,7 +423,7 @@ internal fun TrackingDeviceAuthContent(
         }
     }
 
-    SettingsDialogActionRow(horizontalAlignment = Alignment.CenterHorizontally) {
+    if (showActions) SettingsDialogActionRow(horizontalAlignment = Alignment.CenterHorizontally) {
         SettingsDialogActionButton(
             text = stringResource(R.string.action_cancel),
             onClick = onDismiss
@@ -933,7 +935,7 @@ internal fun formatTrackingDuration(valueMs: Long): String {
     }
 }
 
-private const val TRAKT_ACTIVATION_URL = "https://trakt.tv/activate"
+internal const val TRAKT_ACTIVATION_URL = "https://trakt.tv/activate"
 private const val SIMKL_WEBSITE_URL = "https://simkl.com"
 private const val SIMKL_SYNC_GUIDE_URL = "https://api.simkl.org/guides/sync"
 private val TrackingBrandButtonContent = Color(0xFF171717)

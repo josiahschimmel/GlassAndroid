@@ -25,6 +25,18 @@ class AppOnboardingDataStore @Inject constructor(
 ) {
     private val dataStore = context.appOnboardingDataStore
     private val hasSeenAuthQrOnFirstLaunchKey = booleanPreferencesKey("has_seen_auth_qr_on_first_launch")
+    private val glassOnboardingCompletedKey = booleanPreferencesKey("glass_onboarding_completed")
+
+    /** True once the Glass first-launch onboarding (addon, then Trakt) has finished or was skipped for an existing install. */
+    val glassOnboardingCompleted: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[glassOnboardingCompletedKey] ?: false
+    }
+
+    suspend fun setGlassOnboardingCompleted(value: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[glassOnboardingCompletedKey] = value
+        }
+    }
 
     val hasSeenAuthQrOnFirstLaunch: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[hasSeenAuthQrOnFirstLaunchKey] ?: false

@@ -52,6 +52,8 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val profileManager: ProfileManager
 ) {
     companion object {
+        /** Used only while no choice has been saved; an explicit on/off from settings always wins. */
+        const val DEFAULT_MODERN_SIDEBAR_ENABLED = true
         private const val TAG = "LayoutPreferenceDS"
         private const val FEATURE = "layout_settings"
         private const val DEFAULT_POSTER_CARD_WIDTH_DP = 126
@@ -231,7 +233,8 @@ class LayoutPreferenceDataStore @Inject constructor(
     }
 
     val modernSidebarEnabled: Flow<Boolean> = profileFlow { prefs ->
-        prefs[modernSidebarEnabledKey] ?: prefs[legacyModernSidebarEnabledKey] ?: false
+        // Glass: the floating modern sidebar is the default on fresh installs; saved choices win.
+        prefs[modernSidebarEnabledKey] ?: prefs[legacyModernSidebarEnabledKey] ?: DEFAULT_MODERN_SIDEBAR_ENABLED
     }
 
     val modernSidebarBlurEnabled: Flow<Boolean> = profileFlow { prefs ->
