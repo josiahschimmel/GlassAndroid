@@ -35,12 +35,32 @@ sealed interface TraktTokenPollResult {
 }
 
 @Singleton
-class TraktAuthService @Inject constructor(
-    @ApplicationContext private val context: Context,
+class TraktAuthService internal constructor(
+    private val context: Context,
     private val traktApi: TraktApi,
     private val traktAuthDataStore: TraktAuthDataStore,
-    private val authSessionNoticeDataStore: AuthSessionNoticeDataStore
+    private val authSessionNoticeDataStore: AuthSessionNoticeDataStore,
+    private val clientId: String,
+    private val clientSecret: String
 ) {
+    /** Production constructor: credentials come from BuildConfig. Tests use the internal one. */
+    @Inject constructor(
+        @ApplicationContext context: Context,
+        traktApi: TraktApi,
+        traktAuthDataStore: TraktAuthDataStore,
+        authSessionNoticeDataStore: AuthSessionNoticeDataStore
+    ) : this(
+        context = context,
+        traktApi = traktApi,
+        traktAuthDataStore = traktAuthDataStore,
+        authSessionNoticeDataStore = authSessionNoticeDataStore,
+        clientId = BuildConfig.TRAKT_CLIENT_ID,
+        clientSecret = BuildConfig.TRAKT_CLIENT_SECRET
+    )
+
+    // Glass uses a public Trakt app (client ID only). The secret is sent only when one is configured.
+    private val optionalClientSecret: String? get() = clientSecret.takeIf { it.isNotBlank() }
+
     private val refreshLeewaySeconds = 60L
     private val writeRequestMutex = Mutex()
     private val tokenRefreshMutex = Mutex()
@@ -118,7 +138,7 @@ class TraktAuthService @Inject constructor(
     }
 
     fun hasRequiredCredentials(): Boolean {
-        return BuildConfig.TRAKT_CLIENT_ID.isNotBlank() && BuildConfig.TRAKT_CLIENT_SECRET.isNotBlank()
+        return clientId.isNotBlank()
     }
 
     suspend fun getCurrentAuthState(): TraktAuthState = traktAuthDataStore.getCurrentState()
@@ -157,7 +177,7 @@ class TraktAuthService @Inject constructor(
         // Retry-After header when the server supplies a short back-off.
         suspend fun requestOnce(): Response<TraktDeviceCodeResponseDto> =
             traktApi.requestDeviceCode(
-                TraktDeviceCodeRequestDto(clientId = BuildConfig.TRAKT_CLIENT_ID)
+                TraktDeviceCodeRequestDto(clientId = clientId)
             )
 
         var response = try {
@@ -210,10 +230,11 @@ class TraktAuthService @Inject constructor(
 
         val response = try {
             traktApi.requestDeviceToken(
-                TraktDeviceTokenRequestDto(
+                url = TraktApi.OAUTH_DEVICE_TOKEN_URL,
+                body = TraktDeviceTokenRequestDto(
                     code = deviceCode,
-                    clientId = BuildConfig.TRAKT_CLIENT_ID,
-                    clientSecret = BuildConfig.TRAKT_CLIENT_SECRET
+                    clientId = clientId,
+                    clientSecret = optionalClientSecret
                 )
             )
         } catch (e: IOException) {
@@ -273,10 +294,11 @@ class TraktAuthService @Inject constructor(
             trace("refreshTokenIfNeeded: refreshing token (force=$force)")
             val response = try {
                 traktApi.refreshToken(
-                    TraktRefreshTokenRequestDto(
+                    url = TraktApi.OAUTH_TOKEN_URL,
+                    body = TraktRefreshTokenRequestDto(
                         refreshToken = refreshToken,
-                        clientId = BuildConfig.TRAKT_CLIENT_ID,
-                        clientSecret = BuildConfig.TRAKT_CLIENT_SECRET,
+                        clientId = clientId,
+                        clientSecret = optionalClientSecret,
                         redirectUri = traktRedirectUri()
                     )
                 )
@@ -308,10 +330,11 @@ class TraktAuthService @Inject constructor(
             state.accessToken?.let { accessToken ->
                 runCatching {
                     traktApi.revokeToken(
-                        TraktRevokeRequestDto(
+                        url = TraktApi.OAUTH_REVOKE_URL,
+                        body = TraktRevokeRequestDto(
                             token = accessToken,
-                            clientId = BuildConfig.TRAKT_CLIENT_ID,
-                            clientSecret = BuildConfig.TRAKT_CLIENT_SECRET
+                            clientId = clientId,
+                            clientSecret = optionalClientSecret
                         )
                     )
                 }

@@ -169,6 +169,7 @@ class TrackingSettingsOverviewTest {
             NuvioTheme {
                 traktFocusRequester = remember { FocusRequester() }
                 TrackingSettingsOverview(
+                    showSimklAndMdbList = true,
                     traktState = TraktUiState(),
                     simklState = SimklSettingsUiState(),
                     mdbListState = MdbListTrackerUiState(),
@@ -252,6 +253,7 @@ class TrackingSettingsOverviewTest {
         composeRule.setContent {
             NuvioTheme {
                 TrackingSettingsOverview(
+                    showSimklAndMdbList = true,
                     traktState = traktState,
                     simklState = simklState,
                     mdbListState = mdbListState,

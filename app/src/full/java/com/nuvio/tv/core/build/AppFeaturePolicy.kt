@@ -1,7 +1,8 @@
 package com.nuvio.tv.core.build
 
 object AppFeaturePolicy {
-    val pluginsEnabled: Boolean = true
+    // Glass: CloudStream plugins hidden.
+    val pluginsEnabled: Boolean = false
     // Glass: the upstream updater pulled NuvioMedia/NuvioTV releases. Off until Glass ships its own.
     val inAppUpdatesEnabled: Boolean = false
     val inAppTrailerPlaybackEnabled: Boolean = true

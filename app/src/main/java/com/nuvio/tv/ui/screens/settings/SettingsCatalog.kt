@@ -31,8 +31,11 @@ internal fun visibleSettingsCategories(
     isWatchPartyAvailable: Boolean = false
 ): List<SettingsCategory> = SettingsCategory.entries.filter { category ->
     when (category) {
+        // Glass: the Nuvio (Supabase) account and multi-profile management are hidden. Single-profile
+        // storage stays intact and the profile picker already skips itself with one PIN-less profile.
+        // isPrimaryProfile is kept in the signature so these can come back without touching callers.
         SettingsCategory.ACCOUNT,
-        SettingsCategory.PROFILES -> isPrimaryProfile
+        SettingsCategory.PROFILES -> false
         SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable
         SettingsCategory.DEBUG -> isDebugBuild && !isEssentialMode
         SettingsCategory.EXPERIENCE -> false
