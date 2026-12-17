@@ -291,6 +291,27 @@ enum class NightMode(val settingValue: String) {
 }
 
 /**
+ * Glass default for fresh installs: switch the display to the content frame rate on start and
+ * restore it on stop (suits Fire TV Stick 4K Max and Onn 4K Pro). Only used when nothing is
+ * stored; saved choices, including the legacy on/off flag, are kept as they are.
+ */
+val DEFAULT_FRAME_RATE_MATCHING_MODE: FrameRateMatchingMode = FrameRateMatchingMode.START_STOP
+
+internal fun resolveFrameRateMatchingMode(
+    stored: String?,
+    legacyEnabled: Boolean?
+): FrameRateMatchingMode {
+    stored?.let { name ->
+        runCatching { FrameRateMatchingMode.valueOf(name) }.getOrNull()?.let { return it }
+    }
+    return when (legacyEnabled) {
+        true -> FrameRateMatchingMode.START_STOP
+        false -> FrameRateMatchingMode.OFF
+        null -> DEFAULT_FRAME_RATE_MATCHING_MODE
+    }
+}
+
+/**
  * Data class representing player settings
  */
 data class PlayerSettings(
@@ -343,7 +364,7 @@ data class PlayerSettings(
     val mpvHi10pGnextSoftwareFallbackEnabled: Boolean = false,
     val mpvHardwareDecodeMode: MpvHardwareDecodeMode = MpvHardwareDecodeMode.AUTO_SAFE,
     // Display settings
-    val frameRateMatchingMode: FrameRateMatchingMode = FrameRateMatchingMode.OFF,
+    val frameRateMatchingMode: FrameRateMatchingMode = DEFAULT_FRAME_RATE_MATCHING_MODE,
     val resolutionMatchingEnabled: Boolean = false,
     // Stream selection settings
     val streamAutoPlayMode: StreamAutoPlayMode = StreamAutoPlayMode.MANUAL,
@@ -1065,9 +1086,10 @@ class PlayerSettingsDataStore @Inject constructor(
                 mpvHi10pGnextSoftwareFallbackEnabled =
                     prefs[mpvHi10pGnextSoftwareFallbackEnabledKey] ?: false,
                 mpvHardwareDecodeMode = parseMpvHardwareDecodeMode(prefs[mpvHardwareDecodeModeKey]),
-                frameRateMatchingMode = prefs[frameRateMatchingModeKey]?.let {
-                    runCatching { FrameRateMatchingMode.valueOf(it) }.getOrNull()
-                } ?: if (prefs[frameRateMatchingKey] == true) FrameRateMatchingMode.START_STOP else FrameRateMatchingMode.OFF,
+                frameRateMatchingMode = resolveFrameRateMatchingMode(
+                    stored = prefs[frameRateMatchingModeKey],
+                    legacyEnabled = prefs[frameRateMatchingKey]
+                ),
                 resolutionMatchingEnabled = prefs[resolutionMatchingEnabledKey] ?: false,
                 streamAutoPlayMode = prefs[streamAutoPlayModeKey]?.let {
                     runCatching { StreamAutoPlayMode.valueOf(it) }.getOrDefault(StreamAutoPlayMode.MANUAL)

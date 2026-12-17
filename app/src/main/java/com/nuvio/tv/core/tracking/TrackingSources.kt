@@ -54,20 +54,25 @@ fun effectiveTrackingSourceSelection(
     )
 }
 
+/**
+ * Providers Glass hides from its UI. They are never offered as a Watch progress or Library
+ * source, even if a session for one is somehow still stored.
+ */
+val GLASS_HIDDEN_TRACKING_PROVIDERS: Set<TrackingProviderId> =
+    setOf(TrackingProviderId.SIMKL, TrackingProviderId.MDBLIST)
+
 fun availableWatchProgressSources(
     connectedProviderIds: Set<TrackingProviderId>
 ): List<WatchProgressSource> = buildList {
+    val offered = connectedProviderIds - GLASS_HIDDEN_TRACKING_PROVIDERS
     add(WatchProgressSource.NUVIO_SYNC)
-    if (TrackingProviderId.TRAKT in connectedProviderIds) add(WatchProgressSource.TRAKT)
-    if (TrackingProviderId.SIMKL in connectedProviderIds) add(WatchProgressSource.SIMKL)
-    if (TrackingProviderId.MDBLIST in connectedProviderIds) add(WatchProgressSource.MDBLIST)
+    if (TrackingProviderId.TRAKT in offered) add(WatchProgressSource.TRAKT)
 }
 
 fun availableLibrarySourceModes(
     connectedProviderIds: Set<TrackingProviderId>
 ): List<LibrarySourceMode> = buildList {
+    val offered = connectedProviderIds - GLASS_HIDDEN_TRACKING_PROVIDERS
     add(LibrarySourceMode.LOCAL)
-    if (TrackingProviderId.TRAKT in connectedProviderIds) add(LibrarySourceMode.TRAKT)
-    if (TrackingProviderId.SIMKL in connectedProviderIds) add(LibrarySourceMode.SIMKL)
-    if (TrackingProviderId.MDBLIST in connectedProviderIds) add(LibrarySourceMode.MDBLIST)
+    if (TrackingProviderId.TRAKT in offered) add(LibrarySourceMode.TRAKT)
 }
