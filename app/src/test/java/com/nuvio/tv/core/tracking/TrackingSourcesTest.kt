@@ -12,14 +12,6 @@ class TrackingSourcesTest {
         val connected = setOf(TrackingProviderId.TRAKT, TrackingProviderId.SIMKL, TrackingProviderId.MDBLIST)
         assertEquals(WatchProgressSource.MDBLIST, WatchProgressSource.fromStorage("MDBLIST"))
         assertEquals(TrackingProviderId.MDBLIST, WatchProgressSource.MDBLIST.providerId)
-        assertEquals(
-            listOf(WatchProgressSource.NUVIO_SYNC, WatchProgressSource.TRAKT, WatchProgressSource.SIMKL, WatchProgressSource.MDBLIST),
-            availableWatchProgressSources(connected)
-        )
-        assertEquals(
-            listOf(LibrarySourceMode.LOCAL, LibrarySourceMode.TRAKT, LibrarySourceMode.SIMKL, LibrarySourceMode.MDBLIST),
-            availableLibrarySourceModes(connected)
-        )
         val selection = TrackingSourceSelection(WatchProgressSource.MDBLIST, LibrarySourceMode.TRAKT)
         assertEquals(selection, effectiveTrackingSourceSelection(selection, connected))
         assertEquals(
@@ -138,24 +130,24 @@ class TrackingSourcesTest {
     }
 
     @Test
-    fun `both connected pickers expose Nuvio Trakt and Simkl in stable order`() {
-        val connected = setOf(TrackingProviderId.TRAKT, TrackingProviderId.SIMKL)
+    fun `pickers never offer providers hidden in Glass`() {
+        val connected = setOf(TrackingProviderId.TRAKT, TrackingProviderId.SIMKL, TrackingProviderId.MDBLIST)
 
         assertEquals(
-            listOf(
-                WatchProgressSource.NUVIO_SYNC,
-                WatchProgressSource.TRAKT,
-                WatchProgressSource.SIMKL
-            ),
+            listOf(WatchProgressSource.NUVIO_SYNC, WatchProgressSource.TRAKT),
             availableWatchProgressSources(connected)
         )
         assertEquals(
-            listOf(
-                LibrarySourceMode.LOCAL,
-                LibrarySourceMode.TRAKT,
-                LibrarySourceMode.SIMKL
-            ),
+            listOf(LibrarySourceMode.LOCAL, LibrarySourceMode.TRAKT),
             availableLibrarySourceModes(connected)
+        )
+        assertEquals(
+            listOf(WatchProgressSource.NUVIO_SYNC),
+            availableWatchProgressSources(setOf(TrackingProviderId.SIMKL, TrackingProviderId.MDBLIST))
+        )
+        assertEquals(
+            listOf(LibrarySourceMode.LOCAL),
+            availableLibrarySourceModes(setOf(TrackingProviderId.SIMKL, TrackingProviderId.MDBLIST))
         )
     }
 
@@ -170,8 +162,8 @@ class TrackingSourcesTest {
             availableLibrarySourceModes(emptySet())
         )
         assertEquals(
-            listOf(WatchProgressSource.NUVIO_SYNC, WatchProgressSource.SIMKL),
-            availableWatchProgressSources(setOf(TrackingProviderId.SIMKL))
+            listOf(WatchProgressSource.NUVIO_SYNC, WatchProgressSource.TRAKT),
+            availableWatchProgressSources(setOf(TrackingProviderId.TRAKT))
         )
         assertEquals(
             listOf(LibrarySourceMode.LOCAL, LibrarySourceMode.TRAKT),

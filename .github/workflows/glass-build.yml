@@ -54,6 +54,8 @@ jobs:
           for name in TRAKT_CLIENT_ID TRAKT_CLIENT_SECRET TMDB_API_KEY; do
             if [[ -z "${!name}" ]]; then
               echo "::notice::${name} secret is not set; building with an empty value."
+            else
+              echo "${name} secret is set."
             fi
           done
 

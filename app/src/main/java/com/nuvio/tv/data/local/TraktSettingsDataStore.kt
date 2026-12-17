@@ -56,6 +56,17 @@ class TraktSettingsDataStore @Inject constructor(
         val DEFAULT_WATCH_PROGRESS_SOURCE = WatchProgressSource.TRAKT
         val DEFAULT_LIBRARY_SOURCE_MODE = LibrarySourceMode.TRAKT
         val DEFAULT_MORE_LIKE_THIS_SOURCE = MoreLikeThisSourcePreference.TRAKT
+
+        /**
+         * Simkl is hidden in Glass, so a stored SIMKL choice (or an unknown value) falls back to
+         * the default Trakt source. The stored value itself is left alone.
+         */
+        fun moreLikeThisSourceFromStorage(stored: String?): MoreLikeThisSourcePreference =
+            MoreLikeThisSourcePreference.entries
+                .firstOrNull { it.name == stored }
+                ?.takeUnless { it == MoreLikeThisSourcePreference.SIMKL }
+                ?: DEFAULT_MORE_LIKE_THIS_SOURCE
+
         const val MIN_CONTINUE_WATCHING_DAYS_CAP = 7
         const val MAX_CONTINUE_WATCHING_DAYS_CAP = 365
     }
@@ -237,9 +248,7 @@ class TraktSettingsDataStore @Inject constructor(
 
     val moreLikeThisSource: Flow<MoreLikeThisSourcePreference> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
-            val stored = prefs[moreLikeThisSourceKey]
-            MoreLikeThisSourcePreference.entries.firstOrNull { it.name == stored }
-                ?: DEFAULT_MORE_LIKE_THIS_SOURCE
+            moreLikeThisSourceFromStorage(prefs[moreLikeThisSourceKey])
         }
     }
 
