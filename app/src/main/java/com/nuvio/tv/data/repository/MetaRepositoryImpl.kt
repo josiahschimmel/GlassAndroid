@@ -185,7 +185,7 @@ class MetaRepositoryImpl @Inject constructor(
                 Log.w(
                     TAG,
                     "Addon unresolved (not installed, disabled, or URL not matched), " +
-                        "requesting as-is url=$addonBaseUrl type=$requestedType id=$id"
+                        "requesting as-is url=${addonBaseUrl.urlForLog()} type=$requestedType id=$id"
                 )
             } else {
                 Log.w(
@@ -220,7 +220,7 @@ class MetaRepositoryImpl @Inject constructor(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "getMeta failed for ${url.urlForLog()}: ${e.message}")
+                    Log.w(TAG, "getMeta failed for ${url.urlForLog()}: ${e.javaClass.simpleName}")
                     null
                 } finally {
                     inFlightMeta.remove(cacheKey)
@@ -444,7 +444,7 @@ class MetaRepositoryImpl @Inject constructor(
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            Log.d(TAG, "Meta fetch failed addonId=${addon.id} type=$candidateType id=$id: ${e.message}")
+                            Log.d(TAG, "Meta fetch failed addonId=${addon.id} type=$candidateType id=$id: ${e.javaClass.simpleName}")
                             loopFailures += MetaAttemptFailure(
                                 addonName = addon.displayName,
                                 kind = MetaFailureKind.REQUEST_FAILED,
@@ -535,7 +535,7 @@ class MetaRepositoryImpl @Inject constructor(
         val url = buildMetaUrl(addon.baseUrl, candidateType, id)
         Log.d(
             TAG,
-            "Trying primary meta addonId=${addon.id} addonName=${addon.name} type=$candidateType id=$id url=$url"
+            "Trying primary meta addonId=${addon.id} addonName=${addon.name} type=$candidateType id=$id url=${url.urlForLog()}"
         )
 
         val deferred = inFlightPrimaryMeta.getOrPut(cacheKey) {
@@ -556,7 +556,7 @@ class MetaRepositoryImpl @Inject constructor(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "Primary meta fetch failed for ${url.urlForLog()}: ${e.message}")
+                    Log.w(TAG, "Primary meta fetch failed for ${url.urlForLog()}: ${e.javaClass.simpleName}")
                     null
                 } finally {
                     inFlightPrimaryMeta.remove(cacheKey)

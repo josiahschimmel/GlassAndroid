@@ -92,21 +92,21 @@ class AddonRepositoryImpl(
     var isSyncingFromRemote = false
 
     private fun canonicalizeUrl(url: String): String {
-        val trimmed = url.trim().trimEnd('/')
+        val trimmed = url.trim()
         // Separate path from query string so we can detect /manifest.json
         // even when the URL carries query parameters (e.g. configurable addons).
         val queryStart = trimmed.indexOf('?')
-        val path = if (queryStart >= 0) trimmed.substring(0, queryStart) else trimmed
+        val path = (if (queryStart >= 0) trimmed.substring(0, queryStart) else trimmed).trimEnd('/')
         val query = if (queryStart >= 0) trimmed.substring(queryStart) else ""
         val cleanPath = if (path.endsWith(MANIFEST_SUFFIX, ignoreCase = true)) {
             path.dropLast(MANIFEST_SUFFIX.length).trimEnd('/')
         } else {
-            path.trimEnd('/')
+            path
         }
         return cleanPath + query
     }
 
-    private fun normalizeUrl(url: String): String = canonicalizeUrl(url).lowercase()
+    private fun normalizeUrl(url: String): String = addonSyncIdentity(canonicalizeUrl(url))
 
     private fun triggerRemoteSync() {
         if (isSyncingFromRemote) {
@@ -114,7 +114,7 @@ class AddonRepositoryImpl(
             return
         }
         if (!authManager.isAuthenticated) {
-            Log.d(TAG, "triggerRemoteSync: skipped (not authenticated, state=${authManager.authState.value})")
+            Log.d(TAG, "triggerRemoteSync: skipped (not authenticated)")
             return
         }
         Log.d(TAG, "triggerRemoteSync: scheduling push in 500ms")
@@ -122,7 +122,7 @@ class AddonRepositoryImpl(
         syncJob = syncScope.launch {
             delay(500)
             val result = addonSyncService.pushToRemote()
-            Log.d(TAG, "triggerRemoteSync: push result=${result.isSuccess} ${result.exceptionOrNull()?.message ?: ""}")
+            Log.d(TAG, "triggerRemoteSync: push result=${result.isSuccess}")
         }
     }
 
@@ -208,7 +208,7 @@ class AddonRepositoryImpl(
             bumpManifestCacheRevision()
             Log.d(TAG, "Loaded ${cached.size} cached manifests from disk")
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to load manifest cache from disk", e)
+            Log.w(TAG, "Failed to load manifest cache from disk")
         }
     }
 
@@ -219,7 +219,7 @@ class AddonRepositoryImpl(
                 val prefs = context.getSharedPreferences(MANIFEST_CACHE_PREFS, Context.MODE_PRIVATE)
                 prefs.edit().putString(MANIFEST_CACHE_KEY, gson.toJson(snapshot)).apply()
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to persist manifest cache to disk", e)
+                Log.w(TAG, "Failed to persist manifest cache to disk")
             }
         }
     }
@@ -312,7 +312,7 @@ class AddonRepositoryImpl(
                 NetworkResult.Success(addon)
             }
             is NetworkResult.Error -> {
-                Log.w(TAG, "Failed to fetch addon manifest for url=${manifestUrl.urlForLog()} code=${result.code} message=${result.message}")
+                Log.w(TAG, "Failed to fetch addon manifest for url=${manifestUrl.urlForLog()} code=${result.code}")
                 result
             }
             NetworkResult.Loading -> NetworkResult.Loading
@@ -521,4 +521,14 @@ class AddonRepositoryImpl(
             existing.stremioAddonsConfig != incoming.stremioAddonsConfig ||
             existing.manifestLanguage != incoming.manifestLanguage ||
             existing.configVersion != incoming.configVersion
+}
+
+internal fun addonSyncIdentity(url: String): String {
+    val schemeEnd = url.indexOf("://")
+    if (schemeEnd <= 0) return url
+    val start = schemeEnd + 3
+    val end = url.indexOfAny(charArrayOf('/', '?', '#'), start).let { if (it < 0) url.length else it }
+    val hostStart = url.lastIndexOf('@', end - 1).coerceAtLeast(start - 1) + 1
+    return url.substring(0, schemeEnd).lowercase() + url.substring(schemeEnd, hostStart) +
+        url.substring(hostStart, end).lowercase() + url.substring(end)
 }

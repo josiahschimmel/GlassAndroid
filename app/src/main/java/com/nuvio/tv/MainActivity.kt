@@ -221,6 +221,7 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -636,7 +637,9 @@ open class MainActivity : ComponentActivity() {
             }
             val traktConnectedForGlass by key(activeProfileId, startupSession) {
                 remember(traktAuthDataStore) {
-                    traktAuthDataStore.isAuthenticated.map<Boolean, Boolean?> { it }
+                    traktAuthDataStore.isAuthenticated
+                        .catch { emit(false) }
+                        .map<Boolean, Boolean?> { it }
                 }.collectAsState(initial = null)
             }
             val glassHasNonDefaultAddon = installedAddonUrlsForGlass?.let { urls ->

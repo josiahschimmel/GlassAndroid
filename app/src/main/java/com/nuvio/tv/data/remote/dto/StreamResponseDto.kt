@@ -20,7 +20,8 @@ data class StreamDto(
     @Json(name = "externalUrl") val externalUrl: String? = null,
     @Json(name = "behaviorHints") val behaviorHints: BehaviorHintsDto? = null,
     @Json(name = "sources") val sources: List<String>? = null,
-    @Json(name = "subtitles") val subtitles: List<SubtitleDto>? = null,
+    // Decode entries separately so a single wrong JSON type cannot reject every stream.
+    @Json(name = "subtitles") val subtitles: List<Any?>? = null,
     @Json(name = "clientResolve") val clientResolve: StreamClientResolveDto? = null
 )
 
@@ -106,12 +107,3 @@ data class ProxyHeadersDto(
     @Json(name = "request") val request: Map<String, String>? = null,
     @Json(name = "response") val response: Map<String, String>? = null
 )
-
-@JsonClass(generateAdapter = true)
-data class SubtitleDto(
-    @Json(name = "id") val id: String? = null,
-    @Json(name = "url") val url: String,
-    @Json(name = "lang") val lang: String,
-    @Json(name = "headers") val headers: Map<String, String>? = null
-)
-

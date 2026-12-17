@@ -92,16 +92,8 @@ jobs:
             [[ -n "${key_pass}" ]] || key_pass="${store_pass}"
             echo "Signing with the GLASS_KEYSTORE_BASE64 keystore."
           else
-            alias="glass-throwaway"
-            store_pass="$(openssl rand -hex 24)"
-            key_pass="${store_pass}"
-            echo "::add-mask::${store_pass}"
-            keytool -genkeypair -noprompt -v \
-              -keystore "${keystore}" -storetype PKCS12 \
-              -alias "${alias}" -keyalg RSA -keysize 4096 -validity 10000 \
-              -storepass "${store_pass}" -keypass "${key_pass}" \
-              -dname "CN=Glass throwaway CI key" > /dev/null
-            echo "::warning title=Throwaway signing key::GLASS_KEYSTORE_BASE64 is not set, so this build is signed with a one-off key generated for this run. The APK cannot be installed as an update over any other Glass build; uninstall first."
+            echo "::error::Permanent release keystore is required"
+            exit 1
           fi
           {
             echo "GLASS_KEYSTORE_FILE=${keystore}"
@@ -158,6 +150,28 @@ jobs:
               return 1
             fi
           }
+
+          universal=("${apk_dir}"/*universal*.apk)
+          [[ ${#universal[@]} -eq 1 && -f "${universal[0]}" ]] || {
+            echo "::error::Expected exactly one universal release APK"
+            exit 1
+          }
+          entries="$(unzip -Z1 "${universal[0]}")"
+          for lib in libdovi_bridge libffmpegJNI libmpv; do
+            check_lib "${universal[0]}" "^lib/armeabi-v7a/${lib}\.so$" "${lib} (ARMv7)"
+          done
+
+          # The static archive has no DT_NEEDED entry. Check the version returned
+          # only by the real bridge build, even after release symbol stripping.
+          bridge="${RUNNER_TEMP}/glass-bridge.so"
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            unzip -p "${universal[0]}" "lib/${abi}/libdovi_bridge.so" > "${bridge}"
+            if ! LC_ALL=C grep -aFq 'dovi-bridge-libdovi-capi-' "${bridge}" ||
+               LC_ALL=C grep -aFq 'dovi-bridge-stub-' "${bridge}"; then
+              echo "::error::Missing real libdovi bridge for ${abi}"
+              exit 1
+            fi
+          done
 
           status=0
           for apk in "${apks[@]}"; do
