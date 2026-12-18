@@ -2472,7 +2472,8 @@
 
     <string name="update_checking">Checking for updates…</string>
     <string name="update_waiting_for_stable">You’ll receive the next stable release when it becomes available</string>
-    <string name="update_download_complete">Download complete. Ready to install.</string>
+    <string name="update_download_complete">Ready to install. Glass will close for about a minute while it updates, then open it again.</string>
+    <string name="update_installing_notice">Updating Glass. It will close for about a minute. Open it again once the update finishes.</string>
     <string name="update_installed_automatically">Updated automatically while the device was idle</string>
     <string name="update_up_to_date">System is up to date. Latest changes:</string>
     <string name="update_close">Close</string>

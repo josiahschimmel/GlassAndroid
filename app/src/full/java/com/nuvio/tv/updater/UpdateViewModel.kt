@@ -318,7 +318,13 @@ class UpdateViewModel @Inject constructor(
             return
         }
 
-        _uiState.update { it.copy(showUnknownSourcesDialog = false) }
+        _uiState.update {
+            it.copy(
+                showUnknownSourcesDialog = false,
+                // The system closes Glass during the install and blocks reopening it until it finishes.
+                feedbackMessage = context.getString(R.string.update_installing_notice)
+            )
+        }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { ApkInstaller.install(context, apkFile, background = false) }
                 .onFailure {
