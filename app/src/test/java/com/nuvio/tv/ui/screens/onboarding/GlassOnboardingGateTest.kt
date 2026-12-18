@@ -1,6 +1,8 @@
 package com.nuvio.tv.ui.screens.onboarding
 
 import com.nuvio.tv.data.local.AddonPreferences
+import com.nuvio.tv.ui.screens.settings.TraktConnectionMode
+import com.nuvio.tv.ui.screens.settings.TraktUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,6 +12,20 @@ class GlassOnboardingGateTest {
 
     private val defaults = AddonPreferences.DEFAULT_ADDON_URLS
     private val customAddon = "https://addon.example/abc123/manifest.json"
+
+    @Test
+    fun `Trakt can be skipped even while loading or polling until connected`() {
+        val polling = TraktUiState(
+            mode = TraktConnectionMode.AWAITING_APPROVAL,
+            deviceUserCode = "ABCD",
+            isPolling = true
+        )
+        assertTrue(polling.canSkipOnboarding)
+        assertTrue(TraktUiState(isLoading = true).canSkipOnboarding)
+        assertTrue(TraktUiState(credentialsConfigured = false).canSkipOnboarding)
+        assertTrue(TraktUiState(errorMessage = "Expired").canSkipOnboarding)
+        assertFalse(TraktUiState(mode = TraktConnectionMode.CONNECTED).canSkipOnboarding)
+    }
 
     @Test
     fun `fresh install starts at the addon step`() {

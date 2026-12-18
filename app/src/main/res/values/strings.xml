@@ -3449,5 +3449,5 @@
     <string name="glass_onboarding_trakt_title">Connect Trakt</string>
     <string name="glass_onboarding_trakt_subtitle">Glass uses Trakt for your watchlist, history and Continue Watching.</string>
     <string name="glass_onboarding_get_new_code">Get New Code</string>
-    <string name="glass_onboarding_continue">Continue to Glass</string>
+    <string name="glass_onboarding_skip_for_now">Skip for now</string>
 </resources>
