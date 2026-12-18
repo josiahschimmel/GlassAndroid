@@ -60,6 +60,7 @@ import com.nuvio.tv.ui.util.StableList
 import com.nuvio.tv.ui.util.StableMap
 import com.nuvio.tv.ui.util.StableRef
 import com.nuvio.tv.ui.util.dpadVerticalFastScroll
+import com.nuvio.tv.ui.util.LocalRecompositionHighlighterEnabled
 import com.nuvio.tv.ui.util.recompositionHighlighter
 import com.nuvio.tv.ui.components.rememberPlaceholderShimmerOffsetState
 import kotlinx.coroutines.Dispatchers
@@ -280,11 +281,12 @@ internal fun ModernHomeRowsList(
         LocalFastScrollActive provides isFastScrolling,
         LocalVerticalRowsScrolling provides isVerticalRowsScrollingState
     ) {
+        val highlighterEnabled = LocalRecompositionHighlighterEnabled.current
         LazyColumn(
             state = verticalRowListState,
             modifier = modifier
                 .fillMaxWidth()
-                .recompositionHighlighter()
+                .then(if (highlighterEnabled) Modifier.recompositionHighlighter() else Modifier)
                 .height(rowsViewportHeight)
                 .padding(bottom = catalogBottomPadding)
                 .clipToBounds()

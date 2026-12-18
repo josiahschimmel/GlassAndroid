@@ -899,7 +899,10 @@ fun ModernHomeContent(
             }
             // Keep the top-level flag in sync so the row-scroll BackHandler
             // stays disabled while a fullscreen trailer is visible.
-            fullscreenTrailerPlaying.value = isTrailerPlayingFullscreenState.value
+            LaunchedEffect(isTrailerPlayingFullscreenState) {
+                snapshotFlow { isTrailerPlayingFullscreenState.value }
+                    .collect { fullscreenTrailerPlaying.value = it }
+            }
             fullscreenTrailerDismiss.value = remember(focusedCatalogSelection, expandedCatalogFocusKey) {
                 {
                     focusedCatalogSelection.value = null
