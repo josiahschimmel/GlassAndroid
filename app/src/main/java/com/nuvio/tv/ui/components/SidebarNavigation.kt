@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -96,6 +97,7 @@ fun SidebarNavigation(
         items.forEach { item ->
             SidebarNavItem(
                 item = item,
+                isExpanded = isExpanded,
                 isSelected = item.route == selectedRoute,
                 focusRequester = if (item.route == selectedRoute) focusRequester else null,
                 onNavigate = onNavigate
@@ -108,6 +110,7 @@ fun SidebarNavigation(
 @Composable
 private fun SidebarNavItem(
     item: SidebarItem,
+    isExpanded: Boolean,
     isSelected: Boolean,
     focusRequester: FocusRequester?,
     onNavigate: (String) -> Unit
@@ -127,6 +130,7 @@ private fun SidebarNavItem(
         modifier = Modifier
             .fillMaxWidth()
             .height(NuvioTheme.sizes.settings.railItemHeight)
+            .focusProperties { canFocus = isExpanded }
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { state ->
                 isFocused = state.hasFocus

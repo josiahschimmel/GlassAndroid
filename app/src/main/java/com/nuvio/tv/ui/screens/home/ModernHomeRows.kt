@@ -3,9 +3,9 @@
 package com.nuvio.tv.ui.screens.home
 
 import com.nuvio.tv.ui.theme.NuvioTheme
-
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.core.AnimationSpec
+
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -113,6 +114,7 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
 import com.nuvio.tv.domain.model.isPlaceholder
+import com.nuvio.tv.ui.components.LocalPosterDialogOpener
 import com.nuvio.tv.ui.components.ContinueWatchingCard
 import com.nuvio.tv.ui.components.continueWatchingArtworkWidth
 import com.nuvio.tv.ui.components.continueWatchingImageCacheKey
@@ -603,12 +605,28 @@ internal fun ModernRowSection(
             !loadMoreAddonId.isNullOrBlank() &&
             !loadMoreApiType.isNullOrBlank()
 
-        LaunchedEffect(row.key, pendingRowFocusNonce.value) {
+        val focusNonce = pendingRowFocusNonce.value
+        LaunchedEffect(row.key, focusNonce) {
             if (pendingRowFocusKey.value != row.key) return@LaunchedEffect
-            val targetIndex = (pendingRowFocusIndex.value ?: 0)
-                .coerceIn(0, (row.items.list.size - 1).coerceAtLeast(0))
-            if (!rowListState.isScrollInProgress) {
-                runCatching { rowListState.scrollToItem(targetIndex) }
+            val targetIndex = pendingRowFocusIndex.value ?: return@LaunchedEffect
+            if (targetIndex !in row.items.list.indices) return@LaunchedEffect
+            if (rowListState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+                rowListState.scrollToItem(targetIndex)
+            }
+            // An already-composed target won't restart its isTargetItem effect.
+            // Wait for layout and retry while this exact request still owns focus.
+            repeat(4) {
+                withFrameNanos { }
+                if (pendingRowFocusKey.value != row.key || pendingRowFocusNonce.value != focusNonce) {
+                    return@LaunchedEffect
+                }
+                val requester = itemFocusRequesters[targetIndex] ?: return@repeat
+                if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
+                    if (isActiveRow() && rowFocusedIndex.value == targetIndex) {
+                        onPendingRowFocusCleared()
+                    }
+                    return@LaunchedEffect
+                }
             }
         }
 
@@ -953,11 +971,11 @@ internal fun ModernRowSection(
                     // target status recomposes — not all items in all visible rows.
                     val isTargetItem by remember(row.key, index) {
                         derivedStateOf {
-                            val isPending = pendingRowFocusKey.value == row.key &&
-                                (pendingRowFocusIndex.value ?: 0) == index
-                            val isCurrent = isActiveRow() &&
-                                rowFocusedIndex.value == index
-                            isPending || isCurrent
+                            if (pendingRowFocusKey.value != null) {
+                                pendingRowFocusKey.value == row.key && pendingRowFocusIndex.value == index
+                            } else {
+                                isActiveRow() && rowFocusedIndex.value == index
+                            }
                         }
                     }
 
@@ -986,9 +1004,11 @@ internal fun ModernRowSection(
                             val metaPreview = item.metaPreview
                             val isPlaceholder = payload is ModernPayload.Catalog &&
                                 payload.itemId.startsWith("__placeholder_")
+                            val recordOpener = LocalPosterDialogOpener.current
                             val onLongPress: () -> Unit = when {
-                                payload is ModernPayload.Catalog && metaPreview != null -> remember(metaPreview, payload.addonBaseUrl) {
+                                payload is ModernPayload.Catalog && metaPreview != null -> remember(metaPreview, payload.addonBaseUrl, requester, recordOpener) {
                                     {
+                                        recordOpener(requester)
                                         onCatalogItemLongPress(metaPreview, payload.addonBaseUrl)
                                         Unit
                                     }

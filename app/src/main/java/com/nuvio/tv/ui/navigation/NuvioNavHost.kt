@@ -245,6 +245,7 @@ private fun PlaybackNavHost(
             }
 
             HomeScreen(
+                onNavigateToAddons = { navController.navigate(Screen.AddonManager.route) },
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
                     val heroBackdrop = HeroBackdropState.consumeAndClear()
                     navController.navigate(

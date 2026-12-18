@@ -226,6 +226,34 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+internal val LocalRequestMenu = compositionLocalOf<(Key) -> Boolean> { { false } }
+
+// Compose's default spatial search runs after bubbling key handlers. Try it here
+// before treating an unhandled direction as the edge of the content.
+@Composable
+private fun menuRequest(
+    enabled: Boolean,
+    isRtl: Boolean,
+    open: () -> Unit
+): (Key) -> Boolean {
+    val focusManager = LocalFocusManager.current
+    val view = LocalView.current
+    val startKey = if (isRtl) Key.DirectionRight else Key.DirectionLeft
+    return request@{ key ->
+        if (!enabled) return@request false
+        val direction = when (key) {
+            Key.DirectionUp -> {
+                if (view.onCheckIsTextEditor()) return@request false
+                FocusDirection.Up
+            }
+            startKey -> if (isRtl) FocusDirection.Right else FocusDirection.Left
+            else -> return@request false
+        }
+        if (!focusManager.moveFocus(direction)) open()
+        true
+    }
+}
+
 val LocalSidebarExpanded = compositionLocalOf { false }
 val LocalContentFocusRequester = compositionLocalOf { FocusRequester.Default }
 
@@ -1552,7 +1580,6 @@ private fun LegacySidebarScaffold(
     val openDrawerWidth = sidebarTokens.legacyExpandedWidth
     val openDrawerItemWidth = sidebarTokens.itemWidth
 
-    val focusManager = LocalFocusManager.current
     val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val contentFocusRequester = remember { FocusRequester() }
     var pendingContentFocusTransfer by remember { mutableStateOf(false) }
@@ -1562,10 +1589,12 @@ private fun LegacySidebarScaffold(
     var legacyDrawerInteractionVersion by remember { mutableStateOf(0) }
 
 
-    BackHandler(enabled = currentRoute in rootRoutes && drawerState.currentValue == DrawerValue.Closed) {
+    val openMenu: () -> Unit = {
         pendingSidebarFocusRequest = true
         drawerState.setValue(DrawerValue.Open)
     }
+    val requestMenu = menuRequest(showSidebar && drawerState.currentValue == DrawerValue.Closed, isRtl, openMenu)
+    BackHandler(enabled = showSidebar && drawerState.currentValue == DrawerValue.Closed, onBack = openMenu)
 
     BackHandler(enabled = currentRoute in rootRoutes && drawerState.currentValue == DrawerValue.Open) {
         if (longPressBackHeld.value) return@BackHandler
@@ -1767,8 +1796,7 @@ private fun LegacySidebarScaffold(
                         ) {
                             if (!longPressBackHeld.value) {
                                 longPressBackHeld.value = true
-                                pendingSidebarFocusRequest = true
-                                drawerState.setValue(DrawerValue.Open)
+                                openMenu()
                             }
                             return@onPreviewKeyEvent true
                         }
@@ -1780,26 +1808,11 @@ private fun LegacySidebarScaffold(
                     false
                 }
                 .onKeyEvent { keyEvent ->
-                    val openKey = if (isRtl) Key.DirectionRight else Key.DirectionLeft
-                    if (
-                        showSidebar &&
-                        drawerState.currentValue == DrawerValue.Closed &&
-                        keyEvent.type == KeyEventType.KeyDown &&
-                        keyEvent.key == openKey
-                    ) {
-                        if (focusManager.moveFocus(if (isRtl) FocusDirection.Right else FocusDirection.Left)) {
-                            true
-                        } else {
-                            pendingSidebarFocusRequest = true
-                            drawerState.setValue(DrawerValue.Open)
-                            true
-                        }
-                    } else {
-                        false
-                    }
+                    keyEvent.type == KeyEventType.KeyDown && requestMenu(keyEvent.key)
                 }
         ) {
             CompositionLocalProvider(
+                LocalRequestMenu provides requestMenu,
                 LocalSidebarExpanded provides (drawerState.currentValue == DrawerValue.Open),
                 LocalContentFocusRequester provides contentFocusRequester
             ) {
@@ -1996,11 +2009,13 @@ private fun ModernSidebarScaffold(
         }
     }
 
-    BackHandler(enabled = currentRoute in rootRoutes && !isSidebarExpanded && !sidebarCollapsePending) {
+    val openMenu: () -> Unit = {
         isSidebarExpanded = true
         sidebarCollapsePending = false
         pendingSidebarFocusRequest = true
     }
+    val requestMenu = menuRequest(showSidebar && !isSidebarExpanded && !sidebarCollapsePending, isRtl, openMenu)
+    BackHandler(enabled = showSidebar && !isSidebarExpanded && !sidebarCollapsePending, onBack = openMenu)
 
     BackHandler(enabled = currentRoute in rootRoutes && isSidebarExpanded && !sidebarCollapsePending) {
         if (longPressBackHeld.value) return@BackHandler
@@ -2148,9 +2163,7 @@ private fun ModernSidebarScaffold(
                         ) {
                             if (!longPressBackHeld.value) {
                                 longPressBackHeld.value = true
-                                isSidebarExpanded = true
-                                sidebarCollapsePending = false
-                                pendingSidebarFocusRequest = true
+                                openMenu()
                             }
                             return@onPreviewKeyEvent true
                         }
@@ -2183,25 +2196,14 @@ private fun ModernSidebarScaffold(
                                 else -> Unit
                             }
                         }
-                        val openKey = if (isRtl) Key.DirectionRight else Key.DirectionLeft
-                        if (keyEvent.key == openKey) {
-                            if (focusManager.moveFocus(if (isRtl) FocusDirection.Right else FocusDirection.Left)) {
-                                true
-                            } else {
-                                isSidebarExpanded = true
-                                sidebarCollapsePending = false
-                                pendingSidebarFocusRequest = true
-                                true
-                            }
-                        } else {
-                            false
-                        }
+                        requestMenu(keyEvent.key)
                     } else {
                         false
                     }
                 }
         ) {
             CompositionLocalProvider(
+                LocalRequestMenu provides requestMenu,
                 LocalSidebarExpanded provides isSidebarExpanded,
                 LocalContentFocusRequester provides contentFocusRequester
             ) {
