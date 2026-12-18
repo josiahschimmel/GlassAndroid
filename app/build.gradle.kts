@@ -122,6 +122,7 @@ fun truthy(value: String?): Boolean {
         value.equals("yes", ignoreCase = true)
 }
 
+val glassApkAbis = setOf("armeabi-v7a", "arm64-v8a")
 val buildingAppBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
 val useDebugReleaseSigning = env("CI_USE_DEBUG_SIGNING").equals("true", ignoreCase = true)
 val useLocalFfmpegDecoder = truthy(
@@ -149,6 +150,8 @@ android {
     defaultConfig {
         applicationId = "com.josiahschimmel.glass"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The universal APK has no split filter, so constrain prebuilt JNI libraries too.
+        if (!buildingAppBundle) ndk.abiFilters.addAll(glassApkAbis)
         minSdk = 24
         targetSdk = 36
         versionCode = glassVersionCode(glassVersionName)
@@ -322,7 +325,7 @@ android {
         abi {
             isEnable = !buildingAppBundle
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            include(*glassApkAbis.toTypedArray())
             isUniversalApk = true
         }
     }
@@ -606,8 +609,6 @@ dependencies {
     // Performance profiling
     implementation("androidx.metrics:metrics-performance:1.0.0-rc01")  // JankStats
     debugImplementation("androidx.compose.runtime:runtime-tracing")
-
-    add("fullImplementation", "org.webjars.npm:crypto-js:4.2.0")
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
