@@ -7,7 +7,6 @@ import androidx.activity.compose.ReportDrawnWhen
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
-import android.util.Log
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
@@ -51,6 +50,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.HomeLayout
+import com.nuvio.tv.domain.model.isPlaceholder
 import com.nuvio.tv.domain.model.LibraryListTab
 import com.nuvio.tv.domain.model.localizedMembershipTitle
 import com.nuvio.tv.domain.model.LibrarySourceMode
@@ -77,8 +77,6 @@ private data class HomePosterOptionsTarget(
     val item: MetaPreview,
     val addonBaseUrl: String
 )
-
-private const val HOME_STABLE_GATE_TIMEOUT_MS = 5_000L
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -120,12 +118,14 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val modernPresentation by viewModel.modernHomePresentation.collectAsStateWithLifecycle()
-    val initialCwResolved by viewModel.initialCwResolved.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
     val effectiveAutoplayEnabled by viewModel.effectiveAutoplayEnabled.collectAsStateWithLifecycle(
         initialValue = false
     )
-    val hasCatalogContent = uiState.catalogRows.any { it.items.isNotEmpty() }
+    val hasCatalogContent = uiState.catalogRows.any { row ->
+        row.items.isNotEmpty() && !row.items.first().poster.isPlaceholder()
+    }
+    val hasContinueWatching = uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()
     val hasCollectionContent = uiState.homeRows.any { it is HomeRow.CollectionRow }
     val hasHeroContent = uiState.heroItems.isNotEmpty()
     val modernPresentationReady =
@@ -136,8 +136,6 @@ fun HomeScreen(
     var hasShownInitialHomeContent by rememberSaveable { mutableStateOf(false) }
     // Once we've shown stable home content, never go back to loading gate.
     var homeStableGateReleased by rememberSaveable { mutableStateOf(false) }
-    // Track that catalog loading has started at least once (isLoading went true→false).
-    var catalogLoadingStarted by rememberSaveable { mutableStateOf(false) }
     var posterOptionsTarget by remember { mutableStateOf<HomePosterOptionsTarget?>(null) }
 
     LaunchedEffect(uiState.homeLayout) {
@@ -190,41 +188,23 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(
-        uiState.isLoading,
-        hasCatalogContent,
-        hasCollectionContent,
-        hasHeroContent,
-        initialCwResolved,
-        modernPresentationReady
-    ) {
-        // Track that addons are known (even if isLoading flipped too fast to catch).
-        if (uiState.installedAddonsCount > 0) {
-            catalogLoadingStarted = true
+    if (!homeStableGateReleased) {
+        // The modern presentation lags the raw cache and may still contain only shimmer rows.
+        val rowsReady = uiState.homeLayout != HomeLayout.MODERN || modernPresentation.rows.list.any { row ->
+            val first = row.items.list.firstOrNull() ?: return@any false
+            when {
+                row.key == MODERN_CONTINUE_WATCHING_ROW_KEY -> hasContinueWatching
+                else -> hasCatalogContent && row.catalogId != null && !first.imageUrl.isPlaceholder()
+            }
         }
-        // Wait until catalog loading has completed with content AND the CW
-        // pipeline has completed its first emission.
-        if (!homeStableGateReleased &&
-            catalogLoadingStarted &&
-            !uiState.isLoading &&
-            initialCwResolved &&
-            modernPresentationReady &&
-            // When addons are installed, require at least one catalog row.
-            (hasCatalogContent || uiState.installedAddonsCount == 0)
-        ) {
-            Log.d("HomeGate", "RELEASE: catalogs=$hasCatalogContent cwResolved=$initialCwResolved cwItems=${uiState.continueWatchingItems.size} addons=${uiState.installedAddonsCount}")
-            homeStableGateReleased = true
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        // Safety timeout — if catalogs and CW haven't loaded within this
-        // window, show whatever is available.  Covers edge cases like
-        // clean cache (addons loading from remote sync) and users with
-        // no addons at all.
-        delay(HOME_STABLE_GATE_TIMEOUT_MS)
-        if (!homeStableGateReleased) {
-            Log.d("HomeGate", "RELEASE timeout: isLoading=${uiState.isLoading} cwResolved=$initialCwResolved catalogs=$hasCatalogContent cwItems=${uiState.continueWatchingItems.size}")
+        val reveal = canRevealHomeRows(
+            layoutReady = uiState.layoutPreferencesReady,
+            hasCatalogContent = hasCatalogContent,
+            hasContinueWatching = hasContinueWatching,
+            presentationReady = rowsReady,
+        )
+        LaunchedEffect(reveal) {
+            if (!reveal) delay(HOME_STABLE_GATE_TIMEOUT_MS)
             homeStableGateReleased = true
         }
     }
@@ -245,16 +225,16 @@ fun HomeScreen(
 
     val noAddonsError = stringResource(R.string.home_empty_no_sources_title)
     val noCatalogAddonsError = stringResource(R.string.home_error_no_catalog_addons)
-    val hasAnyContent = uiState.catalogRows.isNotEmpty() ||
-        (uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty()) ||
+    val hasAnyContent = hasCatalogContent || hasContinueWatching ||
         uiState.heroItems.isNotEmpty() ||
         hasCollectionContent
+    val showCatalogError = uiState.catalogRows.isEmpty() && !hasContinueWatching
     val showStartupLoader = when {
         !uiState.layoutPreferencesReady -> true
         uiState.isLoading && !hasAnyContent -> true
-        uiState.error == noAddonsError && uiState.catalogRows.isEmpty() -> !homeStableGateReleased
-        uiState.error == noCatalogAddonsError && uiState.catalogRows.isEmpty() && !hasCollectionContent && !hasHeroContent -> !homeStableGateReleased
-        uiState.error != null && uiState.catalogRows.isEmpty() -> false
+        uiState.error == noAddonsError && showCatalogError -> !homeStableGateReleased
+        uiState.error == noCatalogAddonsError && showCatalogError && !hasCollectionContent && !hasHeroContent -> !homeStableGateReleased
+        uiState.error != null && showCatalogError -> false
         !uiState.isLoading && !hasAnyContent -> !homeStableGateReleased
         else -> !homeStableGateReleased || !modernPresentationReady || !showHomeContentWithAnimation
     }
@@ -286,7 +266,7 @@ fun HomeScreen(
                 Unit
             }
 
-            uiState.error == noAddonsError && uiState.catalogRows.isEmpty() -> {
+            uiState.error == noAddonsError && showCatalogError -> {
                 if (!homeStableGateReleased) {
                     Unit
                 } else {
@@ -294,7 +274,7 @@ fun HomeScreen(
                 }
             }
 
-            uiState.error == noCatalogAddonsError && uiState.catalogRows.isEmpty() && !hasCollectionContent && !hasHeroContent -> {
+            uiState.error == noCatalogAddonsError && showCatalogError && !hasCollectionContent && !hasHeroContent -> {
                 if (!homeStableGateReleased) {
                     Unit
                 } else {
@@ -302,7 +282,7 @@ fun HomeScreen(
                 }
             }
 
-            uiState.error != null && uiState.catalogRows.isEmpty() -> {
+            uiState.error != null && showCatalogError -> {
                 ErrorState(
                     message = uiState.error ?: stringResource(R.string.error_generic),
                     onRetry = { viewModel.onEvent(HomeEvent.OnRetry) }
