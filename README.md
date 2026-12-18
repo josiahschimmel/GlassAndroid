@@ -17,6 +17,19 @@
 - [Android TV on Google Play](https://play.google.com/store/apps/details?id=com.nuvio.app)
 - [Android TV APK](https://github.com/NuvioMedia/NuvioTV/releases/latest)
 
+## Glass releases (in-app updates)
+
+Glass updates itself from this repo's GitHub Releases (`josiahschimmel/GlassAndroid` only).
+
+1. Bump `glassVersionName` in `app/build.gradle.kts` (MAJOR.MINOR.PATCH, e.g. `0.7.1`). `versionCode` is derived from it.
+2. Merge that to `glass-main`.
+3. Tag the merge commit and push the tag: `git tag v0.7.1 && git push origin v0.7.1`.
+
+The `Glass build` workflow builds, tests, checks the tag matches the version, and publishes a release with
+`armeabi-v7a`, `arm64-v8a` and `universal` APKs. Installed copies find it in the background and show an update
+prompt; the user presses Install once. Tags with a `-` (e.g. `v0.8.0-beta.1`) are published as prereleases and only
+reach devices on the beta channel.
+
 ## Build from source
 
 ```bash
