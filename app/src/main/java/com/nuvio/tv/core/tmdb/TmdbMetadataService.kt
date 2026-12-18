@@ -79,12 +79,23 @@ class TmdbMetadataService(
             val normalizedLanguage = normalizeTmdbLanguage(language)
             val cacheKey = "$tmdbId:${contentType.name}:$normalizedLanguage"
             enrichmentCache[cacheKey]?.let { return@withContext it }
-            enrichmentInFlight[cacheKey]?.let { return@withContext it.await() }
+            enrichmentInFlight[cacheKey]?.let { existing ->
+                when (val shared = existing.awaitShared()) {
+                    is SharedAwait.Value -> return@withContext shared.value
+                    SharedAwait.Abandoned -> enrichmentInFlight.remove(cacheKey, existing)
+                }
+            }
 
             val numericId = tmdbId.toIntOrNull() ?: return@withContext null
             val requestDeferred = CompletableDeferred<TmdbEnrichment?>()
             enrichmentInFlight.putIfAbsent(cacheKey, requestDeferred)?.let { existing ->
-                return@withContext existing.await()
+                when (val shared = existing.awaitShared()) {
+                    is SharedAwait.Value -> return@withContext shared.value
+                    SharedAwait.Abandoned -> {
+                        enrichmentInFlight.remove(cacheKey, existing)
+                        return@withContext fetchEnrichment(tmdbId, contentType, language)
+                    }
+                }
             }
             val tmdbType = when (contentType) {
                 ContentType.SERIES, ContentType.TV -> "tv"
@@ -603,12 +614,23 @@ class TmdbMetadataService(
         val normalizedLanguage = normalizeTmdbLanguage(language)
         val cacheKey = "$tmdbId:${seasonNumbers.sorted().joinToString(",")}:$normalizedLanguage"
         episodeCache[cacheKey]?.let { return@withContext it }
-        episodeInFlight[cacheKey]?.let { return@withContext it.await() }
+        episodeInFlight[cacheKey]?.let { existing ->
+            when (val shared = existing.awaitShared()) {
+                is SharedAwait.Value -> return@withContext shared.value
+                SharedAwait.Abandoned -> episodeInFlight.remove(cacheKey, existing)
+            }
+        }
 
         val numericId = tmdbId.toIntOrNull() ?: return@withContext emptyMap()
         val requestDeferred = CompletableDeferred<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>()
         episodeInFlight.putIfAbsent(cacheKey, requestDeferred)?.let { existing ->
-            return@withContext existing.await()
+            when (val shared = existing.awaitShared()) {
+                is SharedAwait.Value -> return@withContext shared.value
+                SharedAwait.Abandoned -> {
+                    episodeInFlight.remove(cacheKey, existing)
+                    return@withContext fetchEpisodeEnrichment(tmdbId, seasonNumbers, language)
+                }
+            }
         }
         try {
             val semaphore = Semaphore(TMDB_SEASON_REQUEST_CONCURRENCY)
