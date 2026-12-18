@@ -55,7 +55,7 @@ class TmdbMetadataServiceTest {
     fun `trim evicts enrichment but keeps the original title for server matching`() = runTest {
         val api = mockk<TmdbApi>()
         coEvery { api.getMovieDetails(any(), any(), any()) } returns
-            Response.success(TmdbDetailsResponse(id = 10, originalTitle = "Original"))
+            Response.success(TmdbDetailsResponse(id = 10, originalTitle = "Original", voteAverage = 7.5))
         coEvery { api.getMovieCredits(any(), any(), any()) } returns Response.success(TmdbCreditsResponse())
         coEvery { api.getMovieImages(any(), any(), any()) } returns Response.success(TmdbImagesResponse())
         coEvery { api.getMovieReleaseDates(any(), any()) } returns Response.success(TmdbMovieReleaseDatesResponse())
@@ -64,6 +64,7 @@ class TmdbMetadataServiceTest {
         val memory = BrowsingMemory()
         service.registerMemoryTrimming(memory)
         service.fetchEnrichment("10", ContentType.MOVIE)
+        assertEquals("Original", service.cachedOriginalTitle("10", ContentType.MOVIE))
         memory.trim(playback = true)
         assertEquals("Original", service.cachedOriginalTitle("10", ContentType.MOVIE))
         assertNull(service.cachedOriginalTitle("10", ContentType.SERIES))
