@@ -16,6 +16,7 @@ import com.nuvio.tv.data.remote.dto.trakt.TraktPlaybackItemDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktShowDto
 import com.nuvio.tv.domain.repository.MetaRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -58,18 +59,18 @@ class TraktProgressServiceFailureTest {
     fun `failed dropped-shows fetch keeps shows hidden from progress`() = runBlocking {
         val service = createService()
         withTimeout(TIMEOUT_MS) {
-            while (!service.isShowHiddenFromProgress(DROPPED_SHOW_ID)) delay(20)
+            service.observeAllProgress().first { items -> items.any { it.contentId == MOVIE_ID } }
         }
+        assertTrue(service.isShowHiddenFromProgress(DROPPED_SHOW_ID))
 
-        val failed = CompletableDeferred<Unit>()
-        coEvery { traktApi.getHiddenItems(any(), any(), any(), any(), any()) } answers {
-            failed.complete(Unit)
+        coEvery { traktApi.getHiddenItems(any(), any(), any(), any(), any()) } returns
             Response.error(503, "".toResponseBody())
-        }
+        // Removing the movie makes the second snapshot observable after the hidden request finishes.
+        coEvery { traktApi.getPlayback(any(), "movies", any(), any()) } returns Response.success(emptyList())
         service.refreshNow()
-        withTimeout(TIMEOUT_MS) { failed.await() }
-        delay(SETTLE_MS)
+        withTimeout(TIMEOUT_MS) { service.observeAllProgress().first { it.isEmpty() } }
 
+        coVerify(exactly = 2) { traktApi.getHiddenItems(any(), any(), any(), any(), any()) }
         assertTrue(service.isShowHiddenFromProgress(DROPPED_SHOW_ID))
     }
 

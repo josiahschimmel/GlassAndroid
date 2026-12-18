@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -272,7 +273,7 @@ class TraktProgressService @Inject constructor(
                     if (isInitialEmission) {
                         // The initial emission is the current profile loaded from storage
                         // on cold start. Don't emit a refresh signal here — the refresh
-                        // loop's onStart already fires the first fetch, and emitting here
+                        // loop's onSubscription already fires the first fetch, and emitting here
                         // would cancel that in-flight fetch via collectLatest.
                         isInitialEmission = false
                         return@collectLatest
@@ -1019,7 +1020,8 @@ class TraktProgressService @Inject constructor(
     }
 
     private fun refreshEvents(): Flow<Unit> {
-        return merge(refreshTicker(), refreshSignals).onStart { emit(Unit) }
+        // Subscribe before starting the first fetch so an immediate refreshNow() isn't lost.
+        return merge(refreshTicker(), refreshSignals.onSubscription { emit(Unit) })
     }
 
     private fun updateRefreshBackoff(success: Boolean) {
