@@ -2039,3 +2039,26 @@ internal fun PlayerRuntimeController.applySubtitlePreferences(preferred: String,
         player.trackSelectionParameters = builder.build()
     }
 }
+
+/** Dolby-first audio selection is limited to Amazon Fire TV, where DTS passthrough can be silent. */
+internal fun shouldPreferDolbyAudio(manufacturer: String?): Boolean =
+    manufacturer.equals("Amazon", ignoreCase = true)
+
+internal fun isDtsOrTrueHd(mime: String?): Boolean = when (mime) {
+    MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_X,
+    MimeTypes.AUDIO_DTS_EXPRESS, MimeTypes.AUDIO_TRUEHD -> true
+    else -> false
+}
+
+internal fun dolbyAudioRank(current: Format, candidate: Format): Int {
+    if (current.language != candidate.language || current.roleFlags != candidate.roleFlags ||
+        (current.selectionFlags xor candidate.selectionFlags) and C.SELECTION_FLAG_FORCED != 0 ||
+        candidate.label?.contains("commentary", ignoreCase = true) == true
+    ) return Int.MAX_VALUE
+    return when (candidate.sampleMimeType) {
+        MimeTypes.AUDIO_E_AC3_JOC -> 0
+        MimeTypes.AUDIO_E_AC3 -> 1
+        MimeTypes.AUDIO_AC3 -> 2
+        else -> Int.MAX_VALUE
+    }
+}
