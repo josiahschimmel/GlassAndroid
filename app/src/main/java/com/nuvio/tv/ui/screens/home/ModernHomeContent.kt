@@ -150,7 +150,7 @@ fun ModernHomeContent(
     val onRowItemFocusedPassedDown = rememberUpdatedState(onRowItemFocusedCallback)
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
     val sidebarExpanded = LocalSidebarExpanded.current
-    val isSidebarExpanded = remember(sidebarExpanded) { derivedStateOf { sidebarExpanded } }
+    val isSidebarExpanded = rememberUpdatedState(sidebarExpanded)
     val lifecycleOwner = LocalLifecycleOwner.current
     val useLandscapePosters = uiState.modernLandscapePostersEnabled
     val alwaysShowLandscapeClearlogo = uiState.alwaysShowLandscapeClearlogo
@@ -250,7 +250,33 @@ fun ModernHomeContent(
     val pendingRowFocusKey = remember { mutableStateOf<String?>(null) }
     val pendingRowFocusIndex = remember { mutableStateOf<Int?>(null) }
     val pendingRowFocusNonce = remember { mutableIntStateOf(0) }
-    val restoredFromSavedState = remember { mutableStateOf(false) }
+    var restoringFocus by remember { mutableStateOf(focusState.hasSavedFocus) }
+    var allowFallback by remember { mutableStateOf(false) }
+    var focusAfterRemoval by remember { mutableStateOf(false) }
+
+    fun requestRowFocus(key: String, index: Int) {
+        pendingRowFocusKey.value = key
+        pendingRowFocusIndex.value = index
+        pendingRowFocusNonce.intValue++
+    }
+
+    fun cancelRestoration() {
+        restoringFocus = false
+        focusAfterRemoval = false
+        pendingRowFocusKey.value = null
+        pendingRowFocusIndex.value = null
+    }
+
+    // One deadline across all partial emissions. A new presentation must not reset it.
+    LaunchedEffect(restoringFocus) {
+        if (restoringFocus) {
+            delay(3_000)
+            allowFallback = true
+        }
+    }
+    LaunchedEffect(sidebarExpanded) {
+        if (sidebarExpanded) cancelRestoration()
+    }
     val heroItem = remember {
         val initialHero = carouselRows.list.firstOrNull()?.items?.list?.firstOrNull()?.heroPreview
         mutableStateOf<HeroPreview?>(initialHero)
@@ -292,12 +318,12 @@ fun ModernHomeContent(
             }
             val rowKey = activeRowKey.value ?: return@BackHandler
             val listState = rowListStates[rowKey]
-            focusedItemByRow[rowKey] = 0
-            pendingRowFocusKey.value = rowKey
-            pendingRowFocusIndex.value = 0
-            pendingRowFocusNonce.intValue++
             backScrollScope.launch {
                 listState?.scrollToItem(0, 0)
+                if (activeRowKey.value == rowKey && !isSidebarExpanded.value) {
+                    focusedItemByRow[rowKey] = 0
+                    requestRowFocus(rowKey, 0)
+                }
             }
         }
     }
@@ -414,7 +440,7 @@ fun ModernHomeContent(
         itemIdentitySnapshot.byRow = currentItemIdentitiesByRow
     }
 
-    LaunchedEffect(carouselRows, focusState.hasSavedFocus) {
+    LaunchedEffect(carouselRows, restoringFocus, allowFallback, focusAfterRemoval) {
         rowListStates.keys.retainAll(activeRowKeys)
         loadMoreRequestedTotals.keys.retainAll(activeRowKeys)
         val staleSelection = focusedCatalogSelection.value?.let { selection ->
@@ -452,51 +478,60 @@ fun ModernHomeContent(
 
         carouselRows.list.forEach { row ->
             if (row.items.list.isNotEmpty() && row.key !in focusedItemByRow) {
-                focusedItemByRow[row.key] = 0
+                val savedKey = focusState.focusedItemKeyByRow[row.key]
+                focusedItemByRow[row.key] = row.items.list.homeFocusIndex(savedKey, 0, true) { it.key } ?: 0
             }
         }
 
-        if (!restoredFromSavedState.value && focusState.hasSavedFocus) {
-            val savedRowKey = focusState.focusedRowKey ?: when {
-                focusState.focusedRowIndex == -1 && uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty() -> "continue_watching"
-                focusState.focusedRowIndex >= 0 -> rowKeyByGlobalRowIndex.map[focusState.focusedRowIndex]
-                else -> null
-            }
+        if (focusAfterRemoval) {
+            // Wait for the presentation to drop the removed row before targeting its successor.
+            val nextIndex = carouselRows.list.firstRowAfterRemoval(
+                MODERN_CONTINUE_WATCHING_ROW_KEY, { it.key }, { it.items.list.isNotEmpty() }
+            ) ?: return@LaunchedEffect
+            verticalRowListState.scrollToItem(nextIndex)
+            if (focusAfterRemoval) requestRowFocus(carouselRows.list[nextIndex].key, 0)
+            return@LaunchedEffect
+        }
 
-            val resolvedRow = savedRowKey?.let { rowByKey.map[it] } ?: carouselRows.list.firstOrNull()
-            if (resolvedRow != null) {
-                val savedItemKey = focusState.focusedItemKeyByRow[resolvedRow.key]
-                val resolvedIndex = if (savedItemKey != null) {
-                    resolvedRow.items.list.indexOfFirst { it.key == savedItemKey }.coerceAtLeast(0)
-                } else {
-                    focusState.focusedItemIndex
-                        .coerceAtLeast(0)
-                        .coerceAtMost((resolvedRow.items.list.size - 1).coerceAtLeast(0))
+        if (restoringFocus) {
+            val savedRowKey = focusState.focusedRowKey ?: when (focusState.focusedRowIndex) {
+                -1 -> MODERN_CONTINUE_WATCHING_ROW_KEY
+                else -> rowKeyByGlobalRowIndex.map[focusState.focusedRowIndex]
+            }
+            val rowIndex = carouselRows.list.homeFocusIndex(
+                savedRowKey, focusState.focusedRowIndex, allowFallback
+            ) { it.key }
+            if (rowIndex != null) {
+                val row = carouselRows.list[rowIndex]
+                // Bringing a placeholder into view triggers its lazy catalog load.
+                if (verticalRowListState.layoutInfo.visibleItemsInfo.none { it.key == row.key }) {
+                    verticalRowListState.scrollToItem(rowIndex)
                 }
-
-                focusHolder.activeRowKey = resolvedRow.key
-                focusHolder.activeItemIndex = resolvedIndex
-                activeRowKey.value = resolvedRow.key
-                activeItemIndex.intValue = resolvedIndex
-                focusedItemByRow[resolvedRow.key] = resolvedIndex
-                heroItem.value = resolvedRow.items.getOrNull(resolvedIndex)?.heroPreview
-                    ?: resolvedRow.items.firstOrNull()?.heroPreview
-                pendingRowFocusKey.value = resolvedRow.key
-                pendingRowFocusIndex.value = resolvedIndex
-                pendingRowFocusNonce.intValue++
-                restoredFromSavedState.value = true
-                return@LaunchedEffect
+                val itemIndex = row.items.list.homeFocusIndex(
+                    focusState.focusedItemKeyByRow[row.key],
+                    if (row.key == savedRowKey) focusState.focusedItemIndex else 0,
+                    allowFallback
+                ) { it.key }
+                if (itemIndex != null && restoringFocus) {
+                    requestRowFocus(row.key, itemIndex)
+                    return@LaunchedEffect
+                }
             }
+            pendingRowFocusKey.value = null
+            pendingRowFocusIndex.value = null
         }
 
         val hadActiveRow = focusHolder.activeRowKey != null
         val existingActive = focusHolder.activeRowKey?.let { rowByKey[it] }
-        val firstRow = carouselRows.list.firstOrNull()
+        // A visible provisional card keeps navigation usable while the saved key is absent.
+        val firstRow = if (restoringFocus) {
+            carouselRows.list.getOrNull(verticalRowListState.firstVisibleItemIndex)
+        } else null
 
         val resolvedActive = when {
             existingActive != null -> existingActive
             hadActiveRow -> null // Wait for data to reappear
-            else -> firstRow     // Initial state
+            else -> firstRow ?: carouselRows.list.firstOrNull()
         }
 
         if (resolvedActive != null) {
@@ -513,27 +548,8 @@ fun ModernHomeContent(
 
             if (!focusState.hasSavedFocus && !hadActiveRow) {
                 initialAutoSelectedKey = resolvedActive.key
-                pendingRowFocusKey.value = resolvedActive.key
-                pendingRowFocusIndex.value = resolvedIndex
-                pendingRowFocusNonce.intValue++
+                requestRowFocus(resolvedActive.key, resolvedIndex)
             }
-        }
-
-        if (!restoredFromSavedState.value && carouselRows.list.isNotEmpty()) {
-            restoredFromSavedState.value = true
-        }
-    }
-
-    LaunchedEffect(focusState.verticalScrollIndex, focusState.verticalScrollOffset) {
-        val targetIndex = focusState.verticalScrollIndex
-        val targetOffset = focusState.verticalScrollOffset
-        if (verticalRowListState.firstVisibleItemIndex == targetIndex &&
-            verticalRowListState.firstVisibleItemScrollOffset == targetOffset
-        ) {
-            return@LaunchedEffect
-        }
-        if (targetIndex > 0 || targetOffset > 0) {
-            verticalRowListState.scrollToItem(targetIndex, targetOffset)
         }
     }
 
@@ -624,6 +640,7 @@ fun ModernHomeContent(
     val latestSavedScrollAnchors by rememberUpdatedState(focusState.catalogRowScrollAnchors)
     DisposableEffect(Unit) {
         onDispose {
+            if (restoringFocus) return@onDispose
             val row = latestActiveRowHolder.value
             val focusedRowKey = row?.key
             // Only save focus state if home screen actually had focus (focusedRowKey is not null)
@@ -1178,8 +1195,7 @@ fun ModernHomeContent(
             val onContinueWatchingOptionsLambda = remember { { item: ContinueWatchingItem -> optionsItem.value = item } }
             val onPendingRowFocusClearedLambda = remember {
                 {
-                    pendingRowFocusKey.value = null
-                    pendingRowFocusIndex.value = null
+                    cancelRestoration()
                 }
             }
             val onRowItemFocusedInternalLambda = remember(onRowItemFocusedPassedDown) {
@@ -1273,6 +1289,12 @@ fun ModernHomeContent(
                 isVerticalRowsScrollingState = isVerticalRowsScrollingState,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && (restoringFocus || focusAfterRemoval)) {
+                            cancelRestoration()
+                        }
+                        false
+                    }
                     .onFocusChanged { contentHasFocus.value = it.hasFocus }
             )
     }
@@ -1283,11 +1305,13 @@ fun ModernHomeContent(
             item = selectedOptionsItem,
             onDismiss = { optionsItem.value = null },
             onRemove = {
-                val targetIndex = if (uiState.continueWatchingItems.size <= 1) null
-                else (lastFocusedContinueWatchingIndex.intValue).coerceAtMost(uiState.continueWatchingItems.size - 2).coerceAtLeast(0)
-                pendingRowFocusKey.value = if (targetIndex != null) "continue_watching" else null
-                pendingRowFocusIndex.value = targetIndex
-                pendingRowFocusNonce.intValue++
+                if (uiState.continueWatchingItems.size <= 1) {
+                    focusAfterRemoval = true
+                } else {
+                    val index = lastFocusedContinueWatchingIndex.intValue
+                        .coerceIn(0, uiState.continueWatchingItems.size - 2)
+                    requestRowFocus(MODERN_CONTINUE_WATCHING_ROW_KEY, index)
+                }
                 onRemoveContinueWatching(
                     selectedOptionsItem.contentId(),
                     selectedOptionsItem.season(),

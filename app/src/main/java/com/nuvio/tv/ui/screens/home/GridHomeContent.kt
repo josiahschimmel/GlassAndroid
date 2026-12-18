@@ -1,9 +1,9 @@
 package com.nuvio.tv.ui.screens.home
 
 import com.nuvio.tv.ui.theme.NuvioTheme
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.State
+
 import androidx.compose.foundation.lazy.grid.items
 import com.nuvio.tv.LocalContentFocusRequester
 import androidx.compose.animation.AnimatedVisibility
@@ -81,6 +81,7 @@ import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.catalogRowStableKey
 import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.ui.components.LocalPosterDialogOpener
 import com.nuvio.tv.ui.components.GridContentCard
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.LocalLandscapePosterMode
@@ -754,9 +755,11 @@ fun GridHomeContent(
                         } else {
                             null
                         }
+                        val opener = focusRequester ?: focusRequesters.getOrPut(itemKey) { FocusRequester() }
+                        val recordOpener = LocalPosterDialogOpener.current
                         GridContentCard(
                             item = gridItem.item,
-                            focusRequester = focusRequester ?: focusRequesters.getOrPut(itemKey) { FocusRequester() },
+                            focusRequester = opener,
                             posterCardStyle = posterCardStyle,
                             showLabel = uiState.posterLabelsEnabled,
                             isWatched = isCatalogItemWatched(gridItem.item),
@@ -785,8 +788,9 @@ fun GridHomeContent(
                                     )
                                 }
                             },
-                            onLongPress = remember(gridItem.item, gridItem.addonBaseUrl) {
+                            onLongPress = remember(gridItem.item, gridItem.addonBaseUrl, opener, recordOpener) {
                                 {
+                                    recordOpener(opener)
                                     onCatalogItemLongPress(gridItem.item, gridItem.addonBaseUrl)
                                 }
                             }

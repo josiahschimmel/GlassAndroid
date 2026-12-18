@@ -42,7 +42,7 @@ internal fun buildModernHomePresentation(
     val strTypeMovie = localizedContext.getString(R.string.type_movie)
     val strTypeSeries = localizedContext.getString(R.string.type_series)
 
-    val rows = buildList {
+    val rows = buildList<HeroCarouselRow> {
         val activeCatalogKeys = LinkedHashSet<String>()
         val activeCollectionKeys = LinkedHashSet<String>()
         val catalogRowLimit = maxCatalogRows?.coerceAtLeast(0)
@@ -326,7 +326,7 @@ internal fun buildModernHomePresentation(
         cache.catalogRows.keys.retainAll(activeCatalogKeys)
         cache.catalogItemCache.keys.retainAll(activeCatalogKeys)
         cache.collectionRows.keys.retainAll(activeCollectionKeys)
-    }
+    }.distinctBy { it.key } // The lazy list and focus lookups must see the same unique rows.
 
     val lookups = buildCarouselRowLookups(rows)
     return ModernHomePresentationState(

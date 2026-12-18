@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -79,6 +80,8 @@ import com.nuvio.tv.ui.util.formatAddonTypeLabel
 import com.nuvio.tv.ui.util.localizedContentType
 import com.nuvio.tv.ui.util.contentTextDirection
 import androidx.compose.ui.platform.LocalContext
+
+internal val LocalPosterDialogOpener = staticCompositionLocalOf<(FocusRequester) -> Unit> { {} }
 
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -415,8 +418,14 @@ fun CatalogRowSection(
                 val onItemClickStable = remember(item.id, catalogRow.addonBaseUrl) {
                     { if (!isPlaceholder) latestOnItemClick(item.id, item.apiType, catalogRow.addonBaseUrl) }
                 }
-                val onItemLongPressStable = remember(item.id, catalogRow.addonBaseUrl) {
-                    { if (!isPlaceholder) latestOnItemLongPress(item, catalogRow.addonBaseUrl) }
+                val recordOpener = LocalPosterDialogOpener.current
+                val onItemLongPressStable = remember(item.id, catalogRow.addonBaseUrl, cardFocusRequester, recordOpener) {
+                    {
+                        if (!isPlaceholder) {
+                            recordOpener(cardFocusRequester)
+                            latestOnItemLongPress(item, catalogRow.addonBaseUrl)
+                        }
+                    }
                 }
                 val onFocusStable = remember(index) {
                     { focusedItem: MetaPreview ->
