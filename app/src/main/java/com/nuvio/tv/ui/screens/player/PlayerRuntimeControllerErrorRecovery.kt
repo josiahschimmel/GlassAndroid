@@ -76,7 +76,6 @@ internal fun PlayerRuntimeController.attemptStartupRecovery(
  *
  * Retryable errors include source/IO errors, parsing glitches, and unexpected runtime
  * exceptions that commonly occur after pause/resume or seek on flaky streams.
- * Decoder-init and DRM errors are considered fatal.
  */
 internal fun isRetryablePlaybackError(error: PlaybackException): Boolean {
     return when (error.errorCode) {
@@ -84,9 +83,6 @@ internal fun isRetryablePlaybackError(error: PlaybackException): Boolean {
         PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
-        PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
-        PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED,
         PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE, -> true
 
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> {
@@ -105,8 +101,7 @@ internal fun isRetryablePlaybackError(error: PlaybackException): Boolean {
         // --- Decoder errors (often transient after pause/resume on some hardware) ---
         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
         PlaybackException.ERROR_CODE_DECODING_FAILED,
-        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
-        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> true
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> true
 
         // --- Behind-the-scenes / unexpected errors (often IllegalStateException / NPE) ---
         PlaybackException.ERROR_CODE_UNSPECIFIED -> {
@@ -171,14 +166,25 @@ internal fun PlaybackException.toDisplayMessage(context: android.content.Context
     val responseException = findInvalidResponseCodeException()
     if (responseException != null) {
         val code = responseException.responseCode
-        val statusText = responseException.responseMessage?.takeIf { it.isNotBlank() }
         val providerHint = httpStatusExplanation(context, code)
+        if (isPermanentHttpStatus(code)) return providerHint.trim()
+        val statusText = responseException.responseMessage?.takeIf { it.isNotBlank() }
         return buildString {
             append("HTTP $code")
             statusText?.let { append(" $it") }
             append(" [$errorCodeName]")
             append(providerHint)
         }
+    }
+
+    when (errorCode) {
+        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
+            return context.getString(R.string.player_error_stream_removed).trim()
+        PlaybackException.ERROR_CODE_IO_NO_PERMISSION,
+        PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED ->
+            return context.getString(R.string.player_error_stream_blocked).trim()
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
+            return context.getString(R.string.player_error_unsupported_format, "").trim().removeSuffix("[]").trimEnd()
     }
 
     // Check for unrecognized format (provider returned non-video content)
@@ -478,6 +484,7 @@ internal fun PlayerRuntimeController.tryParsingErrorProbeFallback(
     savedPosition: Long = 0L,
     paused: Boolean = userPausedManually
 ): Boolean {
+    if (hasRenderedFirstFrame) return false
     if (currentVideoTrackIsLikelyVc1 ||
         Vc1VideoFormatHeuristics.isLikelyVc1(streamName = _uiState.value.currentStreamName ?: streamName)
     ) {
