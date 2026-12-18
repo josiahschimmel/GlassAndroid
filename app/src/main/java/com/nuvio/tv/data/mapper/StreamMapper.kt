@@ -36,7 +36,7 @@ fun StreamDto.toDomain(addonName: String, addonLogo: String?): Stream = Stream(
         val fields = dto as? Map<*, *> ?: return@mapNotNull null
         fun field(name: String) = (fields[name] as? String)?.takeIf { it.isNotBlank() }
         val url = field("url") ?: return@mapNotNull null
-        val lang = field("lang") ?: return@mapNotNull null
+        val lang = field("lang") ?: "Unknown"
         val headers = (fields["headers"] as? Map<*, *>)?.entries?.mapNotNull { (name, value) ->
             if (name is String && value is String) name to value else null
         }?.toMap()

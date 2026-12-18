@@ -22,7 +22,7 @@ class AddonResilienceTest {
             """
             {"streams":[
               {"url":"first","subtitles":[null,42,{},{"url":null,"lang":"en"},
-                {"url":"missing-language"},{"url":[],"lang":"en"},
+                {"url":"missing-language"},{"url":"empty","lang":""},{"url":"  "},{"url":[],"lang":"en"},
                 {"url":"valid","lang":"en","headers":{"Accept":"text/plain"}}]},
               {"url":"second"}
             ]}
@@ -30,7 +30,10 @@ class AddonResilienceTest {
         )
         val streams = response?.streams.orEmpty().map { it.toDomain("fixture", null) }
         assertEquals(listOf("first", "second"), streams.map { it.url })
-        val subtitle = streams.first().subtitles.single()
+        val subtitles = streams.first().subtitles
+        assertEquals(listOf("missing-language", "empty", "valid"), subtitles.map { it.url })
+        assertEquals(listOf("Unknown", "Unknown", "en"), subtitles.map { it.lang })
+        val subtitle = subtitles.last()
         assertEquals("valid", subtitle.url)
         assertEquals("text/plain", subtitle.headers?.get("Accept"))
     }

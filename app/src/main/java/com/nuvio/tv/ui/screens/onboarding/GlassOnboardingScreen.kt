@@ -88,7 +88,7 @@ private const val GLASS_ONBOARDING_STEP_COUNT = 2
 
 /**
  * Glass first-launch onboarding: step 1 installs an addon (QR from a phone or a typed URL),
- * step 2 offers Trakt pairing or continuing without it.
+ * step 2 starts Trakt pairing and allows recovery if unavailable or failed.
  */
 @Composable
 fun GlassOnboardingScreen(
@@ -299,7 +299,9 @@ private fun GlassTraktStep(
         !state.isLoading &&
         state.mode != TraktConnectionMode.CONNECTED &&
         (state.deviceUserCode.isNullOrBlank() || (state.errorMessage != null && !state.isPolling))
-    val showContinue = state.mode != TraktConnectionMode.CONNECTED
+    val showContinue = state.mode != TraktConnectionMode.CONNECTED &&
+        (!state.credentialsConfigured ||
+            (!state.isLoading && !state.isPolling && state.errorMessage != null))
     LaunchedEffect(showGetNewCode, showContinue) {
         if (showGetNewCode || showContinue) {
             delay(50)
@@ -340,7 +342,7 @@ private fun GlassTraktStep(
                 onDismiss = {},
                 showActions = false
             )
-            if (showContinue) {
+            if (showGetNewCode || showContinue) {
                 Row(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -353,17 +355,19 @@ private fun GlassTraktStep(
                             modifier = Modifier.focusRequester(actionFocusRequester)
                         )
                     }
-                    GlassButton(
-                        text = stringResource(R.string.glass_onboarding_continue),
-                        primary = !showGetNewCode,
-                        onClick = {
-                            if (!finished && viewModel.uiState.value.mode != TraktConnectionMode.CONNECTED) {
-                                viewModel.onCancelDeviceFlow()
-                            }
-                            finishOnce()
-                        },
-                        modifier = if (showGetNewCode) Modifier else Modifier.focusRequester(actionFocusRequester)
-                    )
+                    if (showContinue) {
+                        GlassButton(
+                            text = stringResource(R.string.glass_onboarding_continue),
+                            primary = !showGetNewCode,
+                            onClick = {
+                                if (!finished && viewModel.uiState.value.mode != TraktConnectionMode.CONNECTED) {
+                                    viewModel.onCancelDeviceFlow()
+                                }
+                                finishOnce()
+                            },
+                            modifier = if (showGetNewCode) Modifier else Modifier.focusRequester(actionFocusRequester)
+                        )
+                    }
                 }
             }
         }

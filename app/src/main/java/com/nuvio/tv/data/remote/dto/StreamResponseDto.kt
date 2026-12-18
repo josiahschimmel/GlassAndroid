@@ -107,3 +107,11 @@ data class ProxyHeadersDto(
     @Json(name = "request") val request: Map<String, String>? = null,
     @Json(name = "response") val response: Map<String, String>? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class SubtitleDto(
+    @Json(name = "id") val id: String? = null,
+    @Json(name = "url") val url: String,
+    @Json(name = "lang") val lang: String,
+    @Json(name = "headers") val headers: Map<String, String>? = null
+)
