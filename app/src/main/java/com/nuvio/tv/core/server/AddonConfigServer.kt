@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.server
 
+import com.nuvio.tv.core.util.normalizeAddonInstallUrl
 import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -17,7 +18,9 @@ class AddonConfigServer(
     private val traktMetadataProvider: ((TraktSourceMetadataRequest) -> TraktSourceMetadataInfo?)? = null,
     private val traktSearchProvider: ((TraktSourceSearchRequest) -> List<TraktSourceSearchResultInfo>)? = null,
     private val logoProvider: (() -> ByteArray?)? = null,
-    port: Int = 8080
+    port: Int = 8080,
+    /** Per-session key the QR URL carries; see [ConfigServerAccess]. */
+    val accessKey: String = ConfigServerAccess.newKey()
 ) : NanoHTTPD(port) {
 
     private val gson = Gson()
@@ -35,6 +38,28 @@ class AddonConfigServer(
         val uri = session.uri
         val method = session.method
 
+        val queryKey = session.parameters[ConfigServerAccess.QUERY_PARAM]?.firstOrNull()
+        val cookieKey = runCatching { session.cookies.read(ConfigServerAccess.COOKIE_NAME) }.getOrNull()
+        if (
+            !ConfigServerAccess.isPublicPath(uri) &&
+            !ConfigServerAccess.isAuthorized(accessKey, queryKey, cookieKey)
+        ) {
+            return newFixedLengthResponse(
+                Response.Status.FORBIDDEN,
+                MIME_PLAINTEXT,
+                context.getString(com.nuvio.tv.R.string.web_error_scan_qr_again)
+            )
+        }
+
+        val response = routeAuthorized(session, uri, method)
+        if (queryKey != null && cookieKey != accessKey) {
+            response.addHeader("Set-Cookie", ConfigServerAccess.cookieHeader(accessKey))
+        }
+        response.addHeader("Cache-Control", "no-store")
+        return response
+    }
+
+    private fun routeAuthorized(session: IHTTPSession, uri: String, method: Method): Response {
         return when {
             method == Method.GET && uri == "/" -> serveWebPage()
             method == Method.GET && uri == "/logo.png" -> serveLogo()
@@ -166,7 +191,11 @@ class AddonConfigServer(
 
         val change: PendingAddonChange = try {
             val parsed = gson.fromJson<Map<String, Any>>(body, object : TypeToken<Map<String, Any>>() {}.type)
+            // The phone page normalises too, but a stale or hand-made request may not have.
             val urls = parseStringList(parsed["urls"])
+                .map { normalizeAddonInstallUrl(it) ?: it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
             val catalogOrderKeys = parseStringList(parsed["catalogOrderKeys"])
             val disabledCatalogKeys = parseStringList(parsed["disabledCatalogKeys"])
             val collectionsRaw = parsed["collections"]

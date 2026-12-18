@@ -1597,7 +1597,14 @@ function filterActiveSources(ci, fi, query) {
   }
 }
 
+// Session key from the QR link. Sent with this page's own API calls only (never to other hosts),
+// in addition to the cookie, for browsers that block cookies.
+var glassAccessKey = new URLSearchParams(window.location.search).get('k');
+
 async function fetchWithTimeout(url, options, timeoutMs) {
+  if (glassAccessKey && typeof url === 'string' && url.charAt(0) === '/' && url.charAt(1) !== '/') {
+    url += (url.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(glassAccessKey);
+  }
   var controller = new AbortController();
   var timer = setTimeout(function() { controller.abort(); }, timeoutMs);
   try {
@@ -1909,19 +1916,15 @@ async function addAddon() {
   if (!allowAddonManagement) return;
   const input = document.getElementById('addonUrl');
   const errorEl = document.getElementById('addError');
-  let url = input.value.trim();
+  let url = input.value.replace(/\s+/g, '');
   if (!url) return;
 
-  if (url.startsWith('stremio://')) {
-    url = url.replace(/^stremio:\/\//, 'https://');
-  }
-  if (!url.startsWith('http://') && !url.startsWith('https://')) {
+  // Scheme match is case-insensitive (phone keyboards may capitalise); the rest keeps its case.
+  url = url.replace(/^stremio:\/\//i, 'https://').replace(/^(https?):\/\//i, function(m, s) { return s.toLowerCase() + '://'; });
+  if (!/^https?:\/\//.test(url)) {
     url = 'https://' + url;
   }
-  if (url.endsWith('/manifest.json')) {
-    url = url.replace(/\/manifest\.json$/, '');
-  }
-  url = url.replace(/\/+$/, '');
+  url = url.replace(/\/+$/, '').replace(/\/manifest\.json$/i, '').replace(/\/+$/, '');
 
   if (addons.some(function(a) { return a.url === url; })) {
     errorEl.textContent = '${context.getString(R.string.web_error_addon_exists).replace("'", "\\'")}';

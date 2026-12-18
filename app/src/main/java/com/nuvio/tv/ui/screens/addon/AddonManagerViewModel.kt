@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.addon
 
+import com.nuvio.tv.core.util.normalizeAddonInstallUrl
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -179,23 +180,7 @@ class AddonManagerViewModel @Inject constructor(
         }
     }
 
-    private fun normalizeAddonUrl(input: String): String? {
-        var trimmed = input.trim()
-        if (trimmed.startsWith("stremio://")) {
-            trimmed = trimmed.replaceFirst("stremio://", "https://")
-        }
-        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-            return null
-        }
-
-        val withoutManifest = if (trimmed.endsWith("/manifest.json")) {
-            trimmed.removeSuffix("/manifest.json")
-        } else {
-            trimmed
-        }
-
-        return withoutManifest.trimEnd('/')
-    }
+    private fun normalizeAddonUrl(input: String): String? = normalizeAddonInstallUrl(input)
 
     private fun normalizeUrlForComparison(url: String): String {
         return url.trim().trimEnd('/').lowercase()
@@ -356,7 +341,8 @@ class AddonManagerViewModel @Inject constructor(
             return
         }
 
-        val url = "http://$ip:${activeServer.listeningPort}"
+        // The key keeps other devices on the LAN from reading the addon list (see ConfigServerAccess).
+        val url = "http://$ip:${activeServer.listeningPort}/?k=${activeServer.accessKey}"
         val qrBitmap = QrCodeGenerator.generate(url, 512)
 
         _uiState.update {
