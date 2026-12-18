@@ -257,7 +257,9 @@ jobs:
         run: |
           set -euo pipefail
           new="${GITHUB_REF_NAME#v}"
-          prev="$(gh release list --exclude-drafts --limit 50 --json tagName -q '.[].tagName' | sed 's/^v//' | sort -V | tail -1)"
+          # Ignore this tag's own release (it exists already when it was created on GitHub's Releases page).
+          prev="$(gh release list --exclude-drafts --limit 50 --json tagName -q '.[].tagName' \
+            | grep -vxF "${GITHUB_REF_NAME}" | sed 's/^v//' | sort -V | tail -1 || true)"
           if [[ -n "${prev}" ]]; then
             highest="$(printf '%s\n%s\n' "${prev}" "${new}" | sort -V | tail -1)"
             if [[ "${new}" == "${prev}" || "${highest}" != "${new}" ]]; then
@@ -276,10 +278,15 @@ jobs:
             # The ABI string in the name is what the in-app updater (AbiSelector) matches on.
             cp "${src}" "out/glass-${version}-${abi}.apk"
           done
-          prerelease=()
-          [[ "${version}" == *-* ]] && prerelease=(--prerelease)
-          gh release create "${GITHUB_REF_NAME}" out/*.apk \
-            --verify-tag \
-            --title "Glass ${version}" \
-            --generate-notes \
-            "${prerelease[@]}"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            # Created on GitHub's Releases page: keep its title and notes, attach the APKs.
+            gh release upload "${GITHUB_REF_NAME}" out/*.apk --clobber
+          else
+            prerelease=()
+            [[ "${version}" == *-* ]] && prerelease=(--prerelease)
+            gh release create "${GITHUB_REF_NAME}" out/*.apk \
+              --verify-tag \
+              --title "Glass ${version}" \
+              --generate-notes \
+              "${prerelease[@]}"
+          fi

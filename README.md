@@ -23,7 +23,10 @@ Glass updates itself from this repo's GitHub Releases (`josiahschimmel/GlassAndr
 
 1. Bump `glassVersionName` in `app/build.gradle.kts` (MAJOR.MINOR.PATCH, e.g. `0.7.1`). `versionCode` is derived from it.
 2. Merge that to `glass-main`.
-3. Tag the merge commit and push the tag: `git tag v0.7.1 && git push origin v0.7.1`.
+3. Tag it, either way works:
+   - **GitHub website/app:** Releases → Draft a new release → "Choose a tag" → type `v0.7.1` → Create new tag on publish,
+     target `glass-main` → Publish release. The build attaches the APKs about 15–20 minutes later.
+   - **Command line:** `git tag v0.7.1 && git push origin v0.7.1`.
 
 The `Glass build` workflow builds, tests, checks the tag matches the version, and publishes a release with
 `armeabi-v7a`, `arm64-v8a` and `universal` APKs. Installed copies find it in the background and show an update
