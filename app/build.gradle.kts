@@ -53,6 +53,19 @@ fun resolveProperty(dev: Properties, local: Properties, key: String, fallback: S
         ?: fallback
 }
 
+// Glass release version: the single place to bump before tagging a release (tag must be v<this>).
+// Must be MAJOR.MINOR.PATCH so the in-app updater can compare it with GitHub release tags.
+val glassVersionName = "0.7.0"
+
+/** 0.7.0 -> 700, 1.2.3 -> 10203. Always increases with the semantic version. */
+fun glassVersionCode(versionName: String): Int {
+    val parts = versionName.substringBefore('-').split('.').map { it.toInt() }
+    require(parts.size == 3) { "Glass versionName must be MAJOR.MINOR.PATCH, was $versionName" }
+    val (major, minor, patch) = parts
+    require(minor in 0..99 && patch in 0..99) { "Glass minor/patch must be 0..99, was $versionName" }
+    return major * 10000 + minor * 100 + patch
+}
+
 fun buildConfigString(value: String): String {
     return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }
@@ -138,8 +151,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6"
+        versionCode = glassVersionCode(glassVersionName)
+        versionName = glassVersionName
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
