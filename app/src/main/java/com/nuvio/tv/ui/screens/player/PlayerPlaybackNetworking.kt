@@ -20,6 +20,7 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 
 internal object PlayerPlaybackNetworking {
+    internal const val CONNECT_TIMEOUT_MS = 15_000L
     private const val LOOPBACK_READ_TIMEOUT_SECONDS = 65L
 
     private val trustAllManager = object : X509TrustManager {
@@ -55,7 +56,7 @@ internal object PlayerPlaybackNetworking {
             .sslSocketFactory(sslContext.socketFactory, trustAllManager)
             .hostnameVerifier(playbackHostnameVerifier)
             .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
-            .connectTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -80,7 +81,7 @@ internal object PlayerPlaybackNetworking {
             .socketFactory(PlaybackSocketFactory)
             .eventListenerFactory(PlaybackConnectionEvents)
             .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
-            .connectTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .followRedirects(true)

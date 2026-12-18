@@ -121,7 +121,7 @@ class PlayerRuntimeController(
         internal const val SWITCH_TRACE_TAG = "SwitchTrace"
         internal const val SWITCH_TRACE_ENABLED = false
         internal const val TRACK_FRAME_RATE_GRACE_MS = 1500L
-        internal const val FIRST_FRAME_TIMEOUT_MS = 12_000L
+        internal const val FIRST_FRAME_TIMEOUT_MS = PlayerPlaybackNetworking.CONNECT_TIMEOUT_MS + 5_000L
         // Stall watchdog: re-seeks past the buffered edge if bufferedPosition stops
         // advancing during STATE_BUFFERING. Fires before OkHttp's readTimeout.
         internal const val STALL_WATCHDOG_THRESHOLD_MS = 15_000L
