@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.tmdb
 
 import android.util.Log
+import com.nuvio.tv.BrowsingMemory
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.remote.api.TmdbAggregateCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbApi
@@ -54,6 +55,7 @@ class TmdbMetadataService(
     constructor(tmdbApi: TmdbApi) : this(tmdbApi, Dispatchers.IO)
 
     // In-memory caches
+    private val retainedOriginalTitles = ConcurrentHashMap<String, String>()
     private val enrichmentCache = ConcurrentHashMap<String, TmdbEnrichment>()
     private val episodeCache = ConcurrentHashMap<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>()
     private val enrichmentInFlight = ConcurrentHashMap<String, CompletableDeferred<TmdbEnrichment?>>()
@@ -64,10 +66,31 @@ class TmdbMetadataService(
     private val entityRailCache = ConcurrentHashMap<String, List<MetaPreview>>()
     private val entityBrowseCache = ConcurrentHashMap<String, TmdbEntityBrowseData>()
 
+    @Inject
+    fun registerMemoryTrimming(memory: BrowsingMemory) {
+        memory.register {
+            // ServerMatcher needs the original title without a network round trip.
+            // Remove only completed entries, leaving concurrent loads and their waiters alone.
+            enrichmentCache.forEach { (key, value) ->
+                value.originalTitle?.let { retainedOriginalTitles[key.substringBeforeLast(':')] = it }
+                enrichmentCache.remove(key, value)
+            }
+            episodeCache.clear()
+            personCache.clear()
+            moreLikeThisCache.clear()
+            entityHeaderCache.clear()
+            entityRailCache.clear()
+            entityBrowseCache.clear()
+            collectionCache.clear()
+        }
+    }
+
     /** The original title from an enrichment that is already in memory; TMDB is not asked. */
     fun cachedOriginalTitle(tmdbId: String, contentType: ContentType): String? {
-        val prefix = "$tmdbId:${contentType.name}:"
+        val key = "$tmdbId:${contentType.name}"
+        val prefix = "$key:"
         return enrichmentCache.entries.firstOrNull { it.key.startsWith(prefix) }?.value?.originalTitle
+            ?: retainedOriginalTitles[key]
     }
 
     suspend fun fetchEnrichment(

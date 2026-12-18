@@ -31,6 +31,7 @@ import com.nuvio.tv.data.local.ImagePerformancePreferences
 import com.nuvio.tv.data.local.SentrySettingsDataStore
 import com.nuvio.tv.data.mediaserver.ServerUserStateProjection
 import com.nuvio.tv.data.simkl.SimklAnimeIdPreferenceHolder
+import com.nuvio.tv.ui.components.clearBadgeImageMemory
 import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -55,6 +56,25 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var imagePerformancePreferences: Lazy<ImagePerformancePreferences>
     @Inject lateinit var simklAnimeIdPreferenceHolder: Lazy<SimklAnimeIdPreferenceHolder>
     @Inject lateinit var serverUserStateProjection: Lazy<ServerUserStateProjection>
+
+    @Inject lateinit var browsingMemory: BrowsingMemory
+
+    @Volatile private var imageMemory: MemoryCache? = null
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (shouldTrimBrowsingMemory(level)) trimBrowsingMemory(playback = false)
+    }
+
+    internal fun onPlayerVisible() {
+        if (homePerformance.trimForPlayback) trimBrowsingMemory(playback = true)
+    }
+
+    private fun trimBrowsingMemory(playback: Boolean) {
+        imageMemory?.clear()
+        clearBadgeImageMemory()
+        browsingMemory.trim(playback)
+    }
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -193,7 +213,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 } else {
                     builder.maxSizePercent(context, cachePercent)
                 }
-                builder.build()
+                builder.build().also { imageMemory = it }
             }
             .diskCache {
                 DiskCache.Builder()

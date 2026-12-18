@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.compose.ui.ExperimentalComposeUiApi
+import com.nuvio.tv.core.image.prefetchForScreen
 import coil3.imageLoader
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
@@ -205,7 +206,8 @@ internal fun ModernHomeRowsList(
                             if (wPx <= 0 || hPx <= 0) continue
                             val cacheKey = "${url}_${wPx}x${hPx}"
                             if (verticalPrefetchImageLoader.memoryCache?.get(MemoryCache.Key(cacheKey)) != null) continue
-                            verticalPrefetchImageLoader.enqueue(
+                            verticalPrefetchImageLoader.prefetchForScreen(
+                                this@LaunchedEffect,
                                 ImageRequest.Builder(context)
                                     .data(url)
                                     .memoryCacheKey(cacheKey)

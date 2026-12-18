@@ -63,6 +63,11 @@ private val badgeImageRequestCache = HashMap<String, ImageRequest>(32)
 
 private var badgeImageLoader: ImageLoader? = null
 
+internal fun clearBadgeImageMemory() {
+    badgeImageLoader?.memoryCache?.clear()
+    badgeImageRequestCache.clear()
+}
+
 private fun getBadgeImageLoader(context: android.content.Context): ImageLoader {
     badgeImageLoader?.let { return it }
     val loader = ImageLoader.Builder(context.applicationContext)

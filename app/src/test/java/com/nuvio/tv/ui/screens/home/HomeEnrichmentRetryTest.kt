@@ -1,6 +1,8 @@
 package com.nuvio.tv.ui.screens.home
 
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.BrowsingMemory
+import com.nuvio.tv.ui.util.StableList
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.ContentType
@@ -74,6 +76,36 @@ class HomeEnrichmentRetryTest {
         created.forEach { it.viewModelScope.cancel() }
         created.clear()
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `playback drops derived rows and prefetch hints but keeps source and focus for return`() {
+        val memory = BrowsingMemory()
+        val home = newViewModel(mockk(relaxed = true))
+        home.registerMemoryTrimming(memory)
+        val preview = item(itemId)
+        home.seedCatalog(preview)
+        home.saveFocusState(3, 10, "seeded-row", mapOf("seeded-row" to itemId), emptyMap(), emptyMap())
+        val focus = home.focusState.value
+        home.addEnrichedPreview(itemId, preview)
+        home.prefetchedTmdbIds.add(itemId)
+        val row = HeroCarouselRow("seeded-row", "Test", 0, StableList())
+        home._modernHomePresentation.value = ModernHomePresentationState(rows = StableList(listOf(row)))
+        home.modernCarouselRowBuildCache.catalogItemCache["seeded-row"] = mutableMapOf()
+
+        memory.trim(playback = false)
+        assertTrue(home.modernCarouselRowBuildCache.catalogItemCache.isEmpty())
+        assertEquals(listOf(row), home.modernHomePresentation.value.rows.list)
+
+        memory.trim(playback = true)
+        assertTrue(home.presentationSuspended.value)
+        assertTrue(home.modernHomePresentation.value.rows.list.isEmpty())
+        assertTrue(home.prefetchedTmdbIds.isEmpty())
+        assertTrue(home.enrichedPreviews.value.isEmpty())
+        home.resumePresentation()
+        assertTrue(!home.presentationSuspended.value)
+        assertEquals(focus, home.focusState.value)
+        assertEquals(preview, home.catalogsMap.getValue("seeded-row").items.single())
     }
 
     @Test

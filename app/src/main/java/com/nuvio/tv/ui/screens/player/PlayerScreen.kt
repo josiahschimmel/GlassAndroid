@@ -502,6 +502,8 @@ fun PlayerScreen(
                     }
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    // The outgoing destination has finished its transition and dropped its painters.
+                    (context.applicationContext as? com.nuvio.tv.NuvioApplication)?.onPlayerVisible()
                     // Re-create the MediaSession so media controls work in foreground.
                     // Don't auto-resume playback — let the user press play.
                     viewModel.resumeForLifecycle()
