@@ -33,15 +33,21 @@ fun StreamDto.toDomain(addonName: String, addonLogo: String?): Stream = Stream(
     sources = sources,
     clientResolve = clientResolve?.toDomain(),
     subtitles = subtitles.orEmpty().mapNotNull { dto ->
-        val url = dto.url.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val fields = dto as? Map<*, *> ?: return@mapNotNull null
+        fun field(name: String) = (fields[name] as? String)?.takeIf { it.isNotBlank() }
+        val url = field("url") ?: return@mapNotNull null
+        val lang = field("lang") ?: "Unknown"
+        val headers = (fields["headers"] as? Map<*, *>)?.entries?.mapNotNull { (name, value) ->
+            if (name is String && value is String) name to value else null
+        }?.toMap()
         Subtitle(
-            id = dto.id?.takeIf { it.isNotBlank() } ?: url,
+            id = field("id") ?: url,
             url = url,
-            lang = dto.lang.ifBlank { "Unknown" },
+            lang = lang,
             addonName = addonName,
             addonLogo = addonLogo,
             isStreamProvided = true,
-            headers = dto.headers
+            headers = headers
         )
     }
 )
