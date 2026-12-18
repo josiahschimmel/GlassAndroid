@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.BrowsingMemory
 import com.nuvio.tv.core.logging.urlForLog
 import android.content.Context
 import android.util.Log
@@ -775,6 +776,15 @@ class MetaRepositoryImpl @Inject constructor(
         val maxAgeSec = parsed.maxAgeSeconds
         val ttlMs = if (maxAgeSec >= 0) maxAgeSec * 1000L else DEFAULT_TTL_MS
         return maxOf(ttlMs, MIN_META_TTL_MS)
+    }
+
+    @Inject
+    fun registerMemoryTrimming(memory: BrowsingMemory) {
+        memory.register {
+            // getCachedMeta supplies IDs during playback from addonMetaCache and serverMetaCache.
+            metaCache.clear()
+            primaryAddonMetaCache.clear()
+        }
     }
 
     override fun clearCache() {

@@ -83,6 +83,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.nuvio.tv.core.image.prefetchForScreen
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.memory.MemoryCache
@@ -799,7 +800,8 @@ private fun EpisodeCard(
             shouldBlur
         )
         if (imageLoader.memoryCache?.get(MemoryCache.Key(cacheKey)) != null) return@LaunchedEffect
-        imageLoader.enqueue(
+        imageLoader.prefetchForScreen(
+            this@LaunchedEffect,
             episodeOverlayBackdropRequest(
                 context,
                 url,

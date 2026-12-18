@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.BrowsingMemory
 import com.nuvio.tv.LocaleCache
 import com.nuvio.tv.core.player.StreamAutoPlayPolicy
 import com.nuvio.tv.core.recommendations.TvRecommendationManager
@@ -262,7 +263,8 @@ class HomeViewModel @Inject constructor(
     internal var lastHeroEnrichmentSignature: String? = null
     internal var lastHeroEnrichedItems: List<MetaPreview> = emptyList()
     internal var heroItemOrder: List<String> = emptyList()
-    internal val modernCarouselRowBuildCache = ModernCarouselRowBuildCache()
+    internal var modernCarouselRowBuildCache = ModernCarouselRowBuildCache()
+    internal val presentationSuspended = MutableStateFlow(false)
     internal val prefetchedExternalMetaIds: MutableSet<String> = Collections.newSetFromMap(createLruMap(MAX_PREFETCH_CACHE_SIZE))
     internal val backgroundMetaPrefetchedIds: MutableSet<String> = Collections.newSetFromMap(createLruMap(MAX_PREFETCH_CACHE_SIZE))
     internal val externalMetaPrefetchInFlightIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -447,6 +449,46 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    @Inject
+    fun registerMemoryTrimming(memory: BrowsingMemory) {
+        addCloseable(memory.register(::trimBrowsingMemory))
+    }
+
+    private fun trimBrowsingMemory(playback: Boolean) {
+        synchronized(catalogStateLock) { truncatedRowCache.clear() }
+        // Replace the cache as a unit. A background build can finish with its own copy.
+        modernCarouselRowBuildCache = ModernCarouselRowBuildCache()
+        if (!playback) return
+
+        // Keep source rows, pagination and focus keys. Stop deriving carousel rows from
+        // progress updates while away, then rebuild from the latest state on return.
+        presentationSuspended.value = true
+        _modernHomePresentation.value = ModernHomePresentationState()
+        adjacentItemPrefetchJob?.cancel()
+        pendingAdjacentPrefetchItemId = null
+        tmdbEnrichFocusJob?.cancel()
+        pendingTmdbEnrichItemId = null
+        deferredEnrichItem = null
+        externalMetaPrefetchJob?.cancel()
+        backgroundMetaPrefetchedIds.clear()
+        prefetchedExternalMetaIds.clear()
+        prefetchedTmdbIds.clear()
+        _lastEnrichedPreview.value = null
+        _enrichedPreviews.value = emptyMap()
+        clearEnrichmentFailures()
+
+        trailerPreviewRequestVersion++
+        trailerPreviewJob?.cancel()
+        activeTrailerPreviewItemId = null
+        trailerPreviewUrlsState.clear()
+        trailerPreviewAudioUrlsState.clear()
+        trailerPreviewNegativeCache.clear()
+    }
+
+    internal fun resumePresentation() {
+        presentationSuspended.value = false
+    }
+
     private fun clearAllCwInMemoryCaches() {
         cwMetaCache.clear()
         cwMetaNegativeCacheTimestamps.clear()
@@ -482,7 +524,9 @@ class HomeViewModel @Inject constructor(
 
     private fun observeLayoutPreferences() = observeLayoutPreferencesPipeline()
 
-    private fun observeModernHomePresentation() = observeModernHomePresentationPipeline()
+    private fun observeModernHomePresentation() = viewModelScope.launch {
+        observeModernHomePresentationPipeline()
+    }
 
     private fun observeExternalMetaPrefetchPreference() = observeExternalMetaPrefetchPreferencePipeline()
 

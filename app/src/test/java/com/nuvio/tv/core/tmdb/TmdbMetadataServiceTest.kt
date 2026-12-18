@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.tmdb
 
+import com.nuvio.tv.BrowsingMemory
 import com.nuvio.tv.data.remote.api.TmdbAggregateCastMember
 import com.nuvio.tv.data.remote.api.TmdbAggregateCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbAggregateRole
@@ -49,6 +50,27 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TmdbMetadataServiceTest {
+
+    @Test
+    fun `trim evicts enrichment but keeps the original title for server matching`() = runTest {
+        val api = mockk<TmdbApi>()
+        coEvery { api.getMovieDetails(any(), any(), any()) } returns
+            Response.success(TmdbDetailsResponse(id = 10, originalTitle = "Original", voteAverage = 7.5))
+        coEvery { api.getMovieCredits(any(), any(), any()) } returns Response.success(TmdbCreditsResponse())
+        coEvery { api.getMovieImages(any(), any(), any()) } returns Response.success(TmdbImagesResponse())
+        coEvery { api.getMovieReleaseDates(any(), any()) } returns Response.success(TmdbMovieReleaseDatesResponse())
+        coEvery { api.getMovieVideos(any(), any(), any()) } returns Response.success(TmdbVideosResponse(id = 10))
+        val service = TmdbMetadataService(api)
+        val memory = BrowsingMemory()
+        service.registerMemoryTrimming(memory)
+        service.fetchEnrichment("10", ContentType.MOVIE)
+        assertEquals("Original", service.cachedOriginalTitle("10", ContentType.MOVIE))
+        memory.trim(playback = true)
+        assertEquals("Original", service.cachedOriginalTitle("10", ContentType.MOVIE))
+        assertNull(service.cachedOriginalTitle("10", ContentType.SERIES))
+        service.fetchEnrichment("10", ContentType.MOVIE)
+        coVerify(exactly = 2) { api.getMovieDetails(any(), any(), any()) }
+    }
 
     @Test
     fun `fetchEnrichment maps tmdb ids onto production and network companies`() = runTest {

@@ -289,8 +289,10 @@ private data class ContinueWatchingPosterOverlay(
 )
 
 @OptIn(FlowPreview::class)
-internal fun HomeViewModel.observeModernHomePresentationPipeline() {
-    viewModelScope.launch {
+internal suspend fun HomeViewModel.observeModernHomePresentationPipeline() {
+    presentationSuspended.collectLatest { suspended ->
+        if (suspended) return@collectLatest
+
         // Poster URLs are resolved only when the list or the pattern changes.
         // uiState also emits on focus and catalog updates; resolving there
         // reran placeholder replacement for every row on each scroll step.
@@ -357,7 +359,9 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                 // initial burst of catalog arrivals.
                 if (catalogsLoadInProgress) 300L else 80L
             }
-            .collectLatest { input ->
+            .collectLatest build@{ input ->
+                if (presentationSuspended.value) return@build
+                val cache = modernCarouselRowBuildCache
                 val shouldWarmStart = _modernHomePresentation.value.rows.list.isEmpty()
                 val visibleCatalogRowCount = input.catalogRows.count { it.items.isNotEmpty() }
                 val warmStartCatalogRowCount = if (input.continueWatchingItems.isNotEmpty()) 2 else 3
@@ -366,12 +370,12 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                     val warmStartPresentation = withContext(Dispatchers.Default) {
                         buildModernHomePresentation(
                             input = input,
-                            cache = modernCarouselRowBuildCache,
+                            cache = cache,
                             context = appContext,
                             maxCatalogRows = warmStartCatalogRowCount
                         )
                     }
-                    if (_modernHomePresentation.value != warmStartPresentation) {
+                    if (!presentationSuspended.value && _modernHomePresentation.value != warmStartPresentation) {
                         _modernHomePresentation.value = warmStartPresentation
                     }
                 }
@@ -379,11 +383,11 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                 val presentation = withContext(Dispatchers.Default) {
                     buildModernHomePresentation(
                         input = input,
-                        cache = modernCarouselRowBuildCache,
+                        cache = cache,
                         context = appContext
                     )
                 }
-                if (_modernHomePresentation.value != presentation) {
+                if (!presentationSuspended.value && _modernHomePresentation.value != presentation) {
                     _modernHomePresentation.value = presentation
                 }
             }
