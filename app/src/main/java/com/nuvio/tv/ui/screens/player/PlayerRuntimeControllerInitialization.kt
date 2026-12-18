@@ -691,6 +691,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                     ) ?: return null
                     // Media3 ranks the container default before preferred MIME types. Keep its
                     // language and role decision. Explicit overrides are applied after this hook.
+                    // Fire TV only: other devices keep Media3's choice, so lossless TrueHD / DTS-HD
+                    // still wins on setups that can play it.
+                    if (!shouldPreferDolbyAudio(Build.MANUFACTURER)) return selected
                     val current = selected.first.group.getFormat(selected.first.tracks.first())
                     if (!isDtsOrTrueHd(current.sampleMimeType)) return selected
 

@@ -45,6 +45,15 @@ class AudioPreferenceTest {
     }
 
     @Test
+    fun dolbyPreferenceOnlyAppliesOnAmazon() {
+        assertTrue(shouldPreferDolbyAudio("Amazon"))
+        assertTrue(shouldPreferDolbyAudio("aMaZoN"))
+        assertFalse(shouldPreferDolbyAudio("Google"))
+        assertFalse(shouldPreferDolbyAudio("NVIDIA"))
+        assertFalse(shouldPreferDolbyAudio(null))
+    }
+
+    @Test
     fun onlyAmazonDefaultRouteDropsAllDtsEncodings() {
         val kept = listOf(C.ENCODING_PCM_16BIT, C.ENCODING_AC3, C.ENCODING_E_AC3,
             C.ENCODING_E_AC3_JOC, C.ENCODING_AC4, C.ENCODING_DOLBY_TRUEHD)
