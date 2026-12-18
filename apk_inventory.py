@@ -54,3 +54,8 @@ for path in sorted((build/'apk/full/release').glob('*.apk')):
         for k,v in totals.items():print('AUDIT GROUP',k,*v)
         print('AUDIT OVERHEAD',path.stat().st_size-sum(v[0] for v in totals.values()))
 for g in classes: print('AUDIT DEX',g,classes[g],sizes[g])
+for report in ['mapping.txt','usage.txt','resources.txt']:
+    f=build/'mapping/fullRelease'/report
+    if f.exists():
+        print('AUDIT REPORT',report,f.stat().st_size)
+print('AUDIT OBFUSCATED',sum(n!=o for n,o in mapping.items()))
