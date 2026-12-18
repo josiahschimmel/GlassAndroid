@@ -601,7 +601,7 @@ object FrameRateUtils {
             }
         } catch (e: Exception) {
             call.cancel()
-            Log.d(TAG, "AFR CDN warmup failed: ${e.message}")
+            Log.d(TAG, "AFR CDN warmup failed: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -817,7 +817,7 @@ object FrameRateUtils {
         val tempFile = try {
             java.io.File.createTempFile("afr_probe_", ".tmp", context.cacheDir)
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to create temp file for AFR probe: ${e.message}")
+            Log.w(TAG, "Failed to create temp file for AFR probe: ${e.javaClass.simpleName}")
             return null
         }
 
@@ -948,7 +948,7 @@ object FrameRateUtils {
                 }
             }
         } catch (e: Throwable) {
-            Log.w(TAG, "OkHttp AFR probe failed: ${e.message}")
+            Log.w(TAG, "OkHttp AFR probe failed: ${e.javaClass.simpleName}")
         } finally {
             runCatching { tempFile.delete() }
         }
@@ -1318,7 +1318,7 @@ object FrameRateUtils {
             }
         } catch (e: Exception) {
             call.cancel()
-            Log.w(TAG, "fetchHttpRangeToFile failed for url=${url.urlForLog()} range=$rangeHeader: ${e.message}")
+            Log.w(TAG, "fetchHttpRangeToFile failed for url=${url.urlForLog()} range=$rangeHeader: ${e.javaClass.simpleName}")
             HttpRangeFetchResult(success = false)
         }
     }
@@ -1401,7 +1401,7 @@ object FrameRateUtils {
                 }
             }
         } catch (e: Throwable) {
-            Log.d(TAG, "Local NextLib probe failed: ${e.message}")
+            Log.d(TAG, "Local NextLib probe failed: ${e.javaClass.simpleName}")
         }
         return null
     }
@@ -1448,7 +1448,7 @@ object FrameRateUtils {
                     videoHeight = video.frameHeight.takeIf { it > 0 }
                 )
             } catch (e: Throwable) {
-                Log.w(TAG, "NextLib frame rate probe failed: ${e.message}")
+                Log.w(TAG, "NextLib frame rate probe failed: ${e.javaClass.simpleName}")
             } finally {
                 runCatching { mediaInfo?.release() }
             }
@@ -1537,7 +1537,7 @@ object FrameRateUtils {
                 videoHeight = detectedVideoHeight
             )
         } catch (e: Exception) {
-            Log.w(TAG, "Frame rate probe failed: ${e.message}")
+            Log.w(TAG, "Frame rate probe failed: ${e.javaClass.simpleName}")
             null
         } finally {
             try {

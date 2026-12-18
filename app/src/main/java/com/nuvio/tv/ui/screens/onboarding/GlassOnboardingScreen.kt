@@ -73,6 +73,7 @@ import com.nuvio.tv.ui.screens.addon.ConfirmAddonChangesDialog
 import com.nuvio.tv.ui.screens.addon.QrCodeOverlay
 import com.nuvio.tv.ui.screens.settings.TRAKT_ACTIVATION_URL
 import com.nuvio.tv.ui.screens.settings.TraktConnectionMode
+import com.nuvio.tv.ui.screens.settings.TraktUiState
 import com.nuvio.tv.ui.screens.settings.TraktViewModel
 import com.nuvio.tv.ui.screens.settings.TrackingDeviceAuthContent
 import kotlinx.coroutines.delay
@@ -256,6 +257,9 @@ private fun GlassAddonStep(
     }
 }
 
+internal val TraktUiState.canSkipOnboarding: Boolean
+    get() = mode != TraktConnectionMode.CONNECTED
+
 @Composable
 private fun GlassTraktStep(
     onFinished: () -> Unit,
@@ -299,11 +303,9 @@ private fun GlassTraktStep(
         !state.isLoading &&
         state.mode != TraktConnectionMode.CONNECTED &&
         (state.deviceUserCode.isNullOrBlank() || (state.errorMessage != null && !state.isPolling))
-    val showContinue = state.mode != TraktConnectionMode.CONNECTED &&
-        (!state.credentialsConfigured ||
-            (!state.isLoading && !state.isPolling && state.errorMessage != null))
-    LaunchedEffect(showGetNewCode, showContinue) {
-        if (showGetNewCode || showContinue) {
+    val showSkip = state.canSkipOnboarding
+    LaunchedEffect(showGetNewCode, showSkip) {
+        if (showGetNewCode || showSkip) {
             delay(50)
             runCatching { actionFocusRequester.requestFocus() }
         }
@@ -342,7 +344,7 @@ private fun GlassTraktStep(
                 onDismiss = {},
                 showActions = false
             )
-            if (showGetNewCode || showContinue) {
+            if (showGetNewCode || showSkip) {
                 Row(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -355,12 +357,11 @@ private fun GlassTraktStep(
                             modifier = Modifier.focusRequester(actionFocusRequester)
                         )
                     }
-                    if (showContinue) {
+                    if (showSkip) {
                         GlassButton(
-                            text = stringResource(R.string.glass_onboarding_continue),
-                            primary = !showGetNewCode,
+                            text = stringResource(R.string.glass_onboarding_skip_for_now),
                             onClick = {
-                                if (!finished && viewModel.uiState.value.mode != TraktConnectionMode.CONNECTED) {
+                                if (!finished && viewModel.uiState.value.canSkipOnboarding) {
                                     viewModel.onCancelDeviceFlow()
                                 }
                                 finishOnce()

@@ -98,8 +98,8 @@ internal suspend fun replaceAutoSyncSidecarSubtitle(
     } catch (error: Exception) {
         Log.w(
             TAG,
-            "replacement preparation failed url=$url: ${error.message}; " +
-                "keeping $expectedCurrentUrl",
+            "replacement preparation failed url=${url.urlForLog()}: ${error.javaClass.simpleName}; " +
+                "keeping ${expectedCurrentUrl.urlForLog()}",
         )
         return false
     }

@@ -40,10 +40,8 @@ class AddonConfigServer(
 
         val queryKey = session.parameters[ConfigServerAccess.QUERY_PARAM]?.firstOrNull()
         val cookieKey = runCatching { session.cookies.read(ConfigServerAccess.COOKIE_NAME) }.getOrNull()
-        if (
-            !ConfigServerAccess.isPublicPath(uri) &&
-            !ConfigServerAccess.isAuthorized(accessKey, queryKey, cookieKey)
-        ) {
+        val isPublic = ConfigServerAccess.isPublicPath(uri)
+        if (!isPublic && !ConfigServerAccess.isAuthorized(accessKey, queryKey, cookieKey)) {
             return newFixedLengthResponse(
                 Response.Status.FORBIDDEN,
                 MIME_PLAINTEXT,
@@ -52,7 +50,7 @@ class AddonConfigServer(
         }
 
         val response = routeAuthorized(session, uri, method)
-        if (queryKey != null && cookieKey != accessKey) {
+        if (!isPublic && ConfigServerAccess.isAuthorized(accessKey, queryKey, null) && cookieKey != accessKey) {
             response.addHeader("Set-Cookie", ConfigServerAccess.cookieHeader(accessKey))
         }
         response.addHeader("Cache-Control", "no-store")
