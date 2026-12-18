@@ -680,6 +680,42 @@ internal fun PlayerRuntimeController.initializePlayer(
                 AdaptiveTrackSelection.DEFAULT_BANDWIDTH_FRACTION
             )
             trackSelector = object : DefaultTrackSelector(context, adaptiveTrackSelectionFactory) {
+                override fun selectAudioTrack(
+                    mappedTrackInfo: MappedTrackInfo,
+                    rendererFormatSupports: Array<out Array<out IntArray>>,
+                    rendererMixedMimeTypeAdaptationSupports: IntArray,
+                    params: Parameters
+                ): android.util.Pair<ExoTrackSelection.Definition, Int>? {
+                    val selected = super.selectAudioTrack(
+                        mappedTrackInfo, rendererFormatSupports, rendererMixedMimeTypeAdaptationSupports, params
+                    ) ?: return null
+                    // Media3 ranks the container default before preferred MIME types. Keep its
+                    // language and role decision. Explicit overrides are applied after this hook.
+                    val current = selected.first.group.getFormat(selected.first.tracks.first())
+                    if (!isDtsOrTrueHd(current.sampleMimeType)) return selected
+
+                    var best = selected
+                    var bestRank = Int.MAX_VALUE
+                    for (renderer in 0 until mappedTrackInfo.rendererCount) {
+                        if (mappedTrackInfo.getRendererType(renderer) != C.TRACK_TYPE_AUDIO) continue
+                        val groups = mappedTrackInfo.getTrackGroups(renderer)
+                        for (g in 0 until groups.length) {
+                            val group = groups[g]
+                            for (track in 0 until group.length) {
+                                val support = rendererFormatSupports[renderer][g][track]
+                                if (RendererCapabilities.getFormatSupport(support) != C.FORMAT_HANDLED) continue
+                                val candidate = group.getFormat(track)
+                                val rank = dolbyAudioRank(current, candidate)
+                                if (rank < bestRank) {
+                                    best = android.util.Pair(ExoTrackSelection.Definition(group, track), renderer)
+                                    bestRank = rank
+                                }
+                            }
+                        }
+                    }
+                    return best
+                }
+
                 override fun selectAllTracks(
                     mappedTrackInfo: MappedTrackInfo,
                     rendererFormatSupports: Array<out Array<out IntArray>>,
@@ -2258,6 +2294,11 @@ private class SubtitleOffsetRenderersFactory(
                 DefaultAudioSink.Builder(context)
                     .setAudioCapabilities(buildStableAudioCapabilities(context, true))
             }
+            Build.MANUFACTURER.equals("Amazon", ignoreCase = true) -> {
+                // Builder(context) replaces supplied capabilities with live HDMI reports.
+                DefaultAudioSink.Builder()
+                    .setAudioCapabilities(buildStableAudioCapabilities(context))
+            }
             else -> DefaultAudioSink.Builder(context)
         }
             .setEnableFloatOutput(enableFloatOutput)
@@ -2693,7 +2734,17 @@ private fun buildStableAudioCapabilities(context: Context, forceOpticalPassthrou
     } else {
         detected.maxChannelCount
     }
-    return AudioCapabilities(supportedEncodings.toIntArray(), maxChannelCount)
+    return AudioCapabilities(
+        filterAudioEncodings(supportedEncodings, Build.MANUFACTURER, forceOpticalPassthrough),
+        maxChannelCount
+    )
+}
+
+internal fun filterAudioEncodings(encodings: List<Int>, manufacturer: String, forceOptical: Boolean): IntArray {
+    if (forceOptical || !manufacturer.equals("Amazon", ignoreCase = true)) return encodings.toIntArray()
+    return encodings.filterNot {
+        it == C.ENCODING_DTS || it == C.ENCODING_DTS_HD || it == C.ENCODING_DTS_UHD_P2
+    }.toIntArray()
 }
 
 private class SafeBandwidthMeter(
