@@ -55,7 +55,7 @@ fun resolveProperty(dev: Properties, local: Properties, key: String, fallback: S
 
 // Glass release version: the single place to bump before tagging a release (tag must be v<this>).
 // Must be MAJOR.MINOR.PATCH so the in-app updater can compare it with GitHub release tags.
-val glassVersionName = "0.7.4"
+val glassVersionName = "0.7.5"
 
 /** 0.7.0 -> 700, 1.2.3 -> 10203. Always increases with the semantic version. */
 fun glassVersionCode(versionName: String): Int {

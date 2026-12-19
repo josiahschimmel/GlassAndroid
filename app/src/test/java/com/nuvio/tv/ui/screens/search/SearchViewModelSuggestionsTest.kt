@@ -82,6 +82,21 @@ class SearchViewModelSuggestionsTest {
     }
 
     @Test
+    fun `built-in keyboard keeps live search debounce without fetching IME suggestions`() = runTest {
+        val viewModel = newViewModel()
+        viewModel.onEvent(SearchEvent.QueryChanged("wolf", requestSuggestions = false))
+
+        advanceTimeBy(200)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.suggestions.isEmpty())
+        assertEquals("", viewModel.uiState.value.submittedQuery)
+
+        advanceUntilIdle()
+        assertEquals("wolf", viewModel.uiState.value.submittedQuery)
+        assertTrue(viewModel.uiState.value.suggestions.isEmpty())
+    }
+
+    @Test
     fun `live search leaves the suggestions it just fetched in place`() = runTest {
         val viewModel = newViewModel()
 

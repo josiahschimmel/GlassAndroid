@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -66,6 +68,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -140,10 +143,19 @@ fun SearchScreen(
     onNavigateToSeeAll: (catalogId: String, addonId: String, type: String) -> Unit = { _, _, _ -> },
     onOpenDiscover: () -> Unit = {}
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val tv = remember(context) { context.packageManager.useTvSearchKeyboard() }
+    val liveState = viewModel.uiState.collectAsState()
+    // Only QueryDisplay needs every TV edit. Keep the lazy list subscribed to submitted
+    // searches and changes of presentation (empty, pending, results) during the debounce.
+    val uiState by remember(liveState, tv) {
+        derivedStateOf {
+            val state = liveState.value
+            if (tv) state.copy(query = "", suggestions = emptyList()) else state
+        }
+    }
     val watchedMovieIds by viewModel.watchedMovieIds.collectAsState()
     val watchedSeriesIds by viewModel.watchedSeriesIds.collectAsState()
-    val context = LocalContext.current
     val view = LocalView.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val strVoiceNoSpeech = stringResource(R.string.search_voice_no_speech)
@@ -179,7 +191,7 @@ fun SearchScreen(
     val onVoiceQueryResultState = rememberUpdatedState<(String) -> Unit> { recognized ->
         if (recognized.isNotBlank()) {
             backToFieldLatched = false
-            viewModel.onEvent(SearchEvent.QueryChanged(recognized))
+            viewModel.onEvent(SearchEvent.QueryChanged(recognized, requestSuggestions = !tv))
             viewModel.onEvent(SearchEvent.SubmitSearch)
             focusResults = false
             pendingFocusMoveToResultsQuery = recognized
@@ -192,8 +204,14 @@ fun SearchScreen(
         }
     }
     val isVoiceSearchAvailable = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
-    val topInputFocusRequester = remember(isVoiceSearchAvailable) {
-        if (isVoiceSearchAvailable) voiceFocusRequester else searchFocusRequester
+    val showDiscover = uiState.discoverLocation == DiscoverLocation.IN_SEARCH
+    val keyboard = remember(tv, isVoiceSearchAvailable, showDiscover) {
+        if (tv) KeyboardFocus(SearchKeyboardLayout(isVoiceSearchAvailable, showDiscover)) else null
+    }
+    val topInputFocusRequester = keyboard?.requester(null)
+        ?: if (isVoiceSearchAvailable) voiceFocusRequester else searchFocusRequester
+    val keyboardTarget: (() -> FocusRequester)? = keyboard?.let { focus ->
+        { focus.requester(viewModel.lastKeyboardKey) }
     }
     val speechRecognizer = remember(context, isVoiceSearchAvailable) {
         if (isVoiceSearchAvailable) {
@@ -316,7 +334,7 @@ fun SearchScreen(
         )
     }
 
-    val trimmedQuery = remember(uiState.query) { uiState.query.trim() }
+    val resetQuery = if (tv) uiState.submittedQuery else uiState.query
     val trimmedSubmittedQuery = remember(uiState.submittedQuery) { uiState.submittedQuery.trim() }
 
     // Stable per-row state maps — mirrors ClassicHomeContent pattern so
@@ -362,27 +380,24 @@ fun SearchScreen(
         searchRowFocusedItemIndex.keys.retainAll(visibleRowKeys)
     }
 
-    val isDiscoverMode = remember(uiState.discoverLocation, trimmedQuery, trimmedSubmittedQuery) {
-        shouldShowDiscoverInSearch(
-            discoverLocation = uiState.discoverLocation,
-            query = trimmedQuery,
-            submittedQuery = trimmedSubmittedQuery
-        )
+    val isDiscoverMode by remember(liveState) {
+        derivedStateOf {
+            val state = liveState.value
+            shouldShowDiscoverInSearch(state.discoverLocation, state.query, state.submittedQuery)
+        }
     }
     LaunchedEffect(isDiscoverMode) {
         if (isDiscoverMode) viewModel.ensureDiscoverLoaded()
     }
-    val hasPendingUnsubmittedQuery = remember(isDiscoverMode, trimmedQuery, trimmedSubmittedQuery) {
-        !isDiscoverMode &&
-            trimmedQuery.length >= MIN_SEARCH_QUERY_LENGTH &&
-            trimmedQuery != trimmedSubmittedQuery
+    val hasPendingUnsubmittedQuery by remember(liveState) {
+        derivedStateOf {
+            val state = liveState.value
+            val query = state.query.trim()
+            query.length >= MIN_SEARCH_QUERY_LENGTH && query != state.submittedQuery.trim()
+        }
     }
-    val showRecentSearches = remember(
-        trimmedQuery,
-        uiState.recentSearches
-    ) {
-        trimmedQuery.isEmpty() &&
-            uiState.recentSearches.isNotEmpty()
+    val showRecentSearches by remember(liveState) {
+        derivedStateOf { liveState.value.query.isBlank() && liveState.value.recentSearches.isNotEmpty() }
     }
     val canMoveToResults = remember(
         isDiscoverMode,
@@ -416,8 +431,9 @@ fun SearchScreen(
     }
     val handleQueryChanged: (String) -> Unit = { nextQuery ->
         // A real edit is user intent. An IME that re-commits the same text on dismiss is not.
-        if (nextQuery != uiState.query) backToFieldLatched = false
-        val previousQuery = uiState.query.trim()
+        val currentQuery = viewModel.uiState.value.query
+        if (nextQuery != currentQuery) backToFieldLatched = false
+        val previousQuery = currentQuery.trim()
         val trimmedNextQuery = nextQuery.trim()
         val selectedSuggestion = trimmedNextQuery.length >= MIN_SEARCH_QUERY_LENGTH &&
             trimmedNextQuery != trimmedSubmittedQuery &&
@@ -429,7 +445,7 @@ fun SearchScreen(
         pendingFocusMoveToResultsQuery = null
         pendingFocusMoveSawSearching = false
         pendingFocusMoveHadExistingSearchRows = false
-        viewModel.onEvent(SearchEvent.QueryChanged(nextQuery))
+        viewModel.onEvent(SearchEvent.QueryChanged(nextQuery, requestSuggestions = !tv))
         if (selectedSuggestion) {
             submitCurrentQuery(trimmedNextQuery)
         }
@@ -438,7 +454,7 @@ fun SearchScreen(
         val trimmedRecentQuery = recentQuery.trim()
         if (trimmedRecentQuery.isNotEmpty()) {
             runCatching { topInputFocusRequester.requestFocus() }
-            viewModel.onEvent(SearchEvent.QueryChanged(trimmedRecentQuery))
+            viewModel.onEvent(SearchEvent.QueryChanged(trimmedRecentQuery, requestSuggestions = !tv))
             submitCurrentQuery(trimmedRecentQuery)
         }
     }
@@ -502,14 +518,14 @@ fun SearchScreen(
     LaunchedEffect(restoreDiscoverFocus) {
         if (!restoreDiscoverFocus) return@LaunchedEffect
         repeat(2) { withFrameNanos { } }
-        runCatching { discoverButtonFocusRequester.requestFocus() }
+        runCatching { (keyboard?.requester(SearchKey.Discover) ?: discoverButtonFocusRequester).requestFocus() }
         restoreDiscoverFocus = false
     }
 
     // Push search suggestions to the native keyboard suggestion bar. Keyed on the query as well
     // as the list: the keyboard rebuilds its strip as the query changes, so completions have to
     // be pushed again even when the list is unchanged.
-    LaunchedEffect(uiState.query, uiState.suggestions) {
+    if (!tv) LaunchedEffect(uiState.query, uiState.suggestions) {
         val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             ?: return@LaunchedEffect
         val completions = uiState.suggestions.mapIndexed { index, name ->
@@ -569,11 +585,15 @@ fun SearchScreen(
     ) {
         val listState = rememberLazyListState()
 
+        var resultsHaveFocus by remember { mutableStateOf(false) }
+        val resultsRequester = remember { FocusRequester() }
+        BackHandler(enabled = tv && resultsHaveFocus) { keyboardTarget?.invoke()?.requestFocus() }
+
         // Step back within Search before falling through to the root handler.
         val focusedRowKey = lastFocusedRowKey
         val focusedItemIndex = focusedResultItemIndex.intValue
         BackHandler(
-            enabled = !inputRowHasFocus && !backToFieldLatched &&
+            enabled = !tv && !inputRowHasFocus && !backToFieldLatched &&
                 (isRecentSearchSectionFocused || (!isDiscoverMode && focusedRowKey != null))
         ) {
             if (!isRecentSearchSectionFocused && focusedItemIndex > 0 && focusedRowKey != null) {
@@ -600,10 +620,10 @@ fun SearchScreen(
         }
 
         // Skip the initial composition; there is nothing stale to reset yet.
-        var lastScrollResetQuery by remember { mutableStateOf(uiState.query) }
-        LaunchedEffect(uiState.query) {
-            if (uiState.query == lastScrollResetQuery) return@LaunchedEffect
-            lastScrollResetQuery = uiState.query
+        var lastScrollResetQuery by remember { mutableStateOf(resetQuery) }
+        LaunchedEffect(resetQuery) {
+            if (resetQuery == lastScrollResetQuery) return@LaunchedEffect
+            lastScrollResetQuery = resetQuery
             // Clear stale focus so the restorer cannot return to an item from the previous query.
             searchRowFocusedItemIndex.clear()
             focusedResultItemIndex.intValue = 0
@@ -614,9 +634,59 @@ fun SearchScreen(
             searchRowStates.values.toList().forEach { it.scrollToItem(0) }
         }
 
+        val openDiscover = {
+            pendingDiscoverRestoreOnResume = true
+            onOpenDiscover()
+        }
+        if (keyboard != null) {
+            TvSearchKeyboard(
+                modifier = Modifier.align(AbsoluteAlignment.TopLeft).fillMaxWidth(0.30f).fillMaxHeight(),
+                focus = keyboard,
+                query = { liveState.value.query },
+                listening = isVoiceListening,
+                onFocus = { viewModel.lastKeyboardKey = it },
+                onPress = { key ->
+                    when (key) {
+                        SearchKey.Voice -> launchVoiceSearch()
+                        SearchKey.Discover -> openDiscover()
+                        else -> {
+                            val current = viewModel.uiState.value.query
+                            val next = current.editSearchQuery(key)
+                            if (next != current) handleQueryChanged(next)
+                        }
+                    }
+                },
+                onEnterResults = {
+                    if (canMoveToResults) {
+                        viewModel.onEvent(SearchEvent.RememberSearchFromTextInput)
+                        coroutineScope.launch {
+                            listState.scrollToItem(0)
+                            focusResults = true
+                        }
+                    } else if (showRecentSearches || uiState.error != null) {
+                        resultsRequester.requestFocus()
+                    }
+                }
+            )
+        }
+        val resultsModifier = if (tv) {
+            Modifier.align(AbsoluteAlignment.TopRight).fillMaxWidth(0.70f).fillMaxHeight()
+                .focusRequester(resultsRequester)
+                .onFocusChanged { resultsHaveFocus = it.hasFocus }
+                .onPreviewKeyEvent { event ->
+                    val native = event.nativeKeyEvent
+                    if (native.action == KeyEvent.ACTION_DOWN && native.keyCode == KeyEvent.KEYCODE_DPAD_LEFT &&
+                        !showRecentSearches && focusedResultItemIndex.intValue == 0
+                    ) {
+                        keyboardTarget?.invoke()?.requestFocus()
+                        true
+                    } else false
+                }
+                .focusGroup()
+        } else Modifier.fillMaxSize()
+
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = resultsModifier
                 .recompositionHighlighter()
                 .dpadRepeatThrottle(),
             state = listState,
@@ -626,7 +696,7 @@ fun SearchScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
         ) {
-            item(key = "search_input") {
+            if (!tv) item(key = "search_input") {
                 SearchInputField(
                     modifier = Modifier.onFocusChanged { inputRowHasFocus = it.hasFocus },
                     query = uiState.query,
@@ -648,12 +718,7 @@ fun SearchScreen(
                         viewModel.onEvent(SearchEvent.RememberSearchFromTextInput)
                         focusResults = true
                     },
-                    onOpenDiscover = {
-                        // Arm the restore so coming back lands on this button rather than the
-                        // default entry focus.
-                        pendingDiscoverRestoreOnResume = true
-                        onOpenDiscover()
-                    },
+                    onOpenDiscover = openDiscover,
                     discoverFocusRequester = discoverButtonFocusRequester,
                     showDiscoverButton = uiState.discoverLocation == DiscoverLocation.IN_SEARCH,
                     keyboardController = keyboardController,
@@ -677,6 +742,7 @@ fun SearchScreen(
                             onSectionFocusChanged = { focused -> isRecentSearchSectionFocused = focused },
                             clearHistoryFocusRequester = recentClearHistoryFocusRequester,
                             emptyHistoryFocusRequester = searchFocusRequester,
+                            keyboardTarget = keyboardTarget,
                             modifier = Modifier.padding(horizontal = 52.dp)
                         )
                     }
@@ -712,6 +778,7 @@ fun SearchScreen(
                                     },
                                     clearHistoryFocusRequester = recentClearHistoryFocusRequester,
                                     emptyHistoryFocusRequester = searchFocusRequester,
+                                    keyboardTarget = keyboardTarget,
                                     modifier = Modifier.padding(horizontal = 52.dp)
                                 )
                             } else {
@@ -824,7 +891,7 @@ fun SearchScreen(
                                 rowFocusRequester = rowFocusRequester,
                                 entryFocusRequester = entryFocusRequester,
                                 // Anchor Up to the field; geometric focus varies with the card.
-                                upFocusRequester = if (index == 0) searchFocusRequester else null,
+                                upFocusRequester = if (!tv && index == 0) searchFocusRequester else null,
                                 listState = listState,
                                 restorerFocusedIndex = if (restoringSearchFocus.value && catalogKey == viewModel.savedFocusRowKey) {
                                     viewModel.savedFocusItemIndex
@@ -832,9 +899,9 @@ fun SearchScreen(
                                     searchRowFocusedItemIndex[catalogKey] ?: -1
                                 },
                                 focusResetToken = if (catalogKey == focusResetRowKey) {
-                                    "${uiState.query}#$focusResetCounter"
+                                    "${resetQuery}#$focusResetCounter"
                                 } else {
-                                    uiState.query
+                                    resetQuery
                                 },
                                 isItemWatched = { item ->
                                     val isSeries = item.apiType.equals("series", ignoreCase = true) || item.apiType.equals("tv", ignoreCase = true)
@@ -964,6 +1031,7 @@ private fun RecentSearchesSection(
     onSectionFocusChanged: (Boolean) -> Unit,
     clearHistoryFocusRequester: FocusRequester,
     emptyHistoryFocusRequester: FocusRequester,
+    keyboardTarget: (() -> FocusRequester)?,
     modifier: Modifier = Modifier
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -1008,10 +1076,14 @@ private fun RecentSearchesSection(
                 color = NuvioTheme.colors.TextPrimary
             )
             Button(
-                onClick = onClearHistory,
+                onClick = {
+                    keyboardTarget?.invoke()?.requestFocus()
+                    onClearHistory()
+                },
                 modifier = Modifier
                     .focusRequester(clearHistoryFocusRequester)
                     .focusProperties {
+                        keyboardTarget?.let { left = it() }
                         down = firstSearchFocusRequester
                     },
                 colors = ButtonDefaults.colors(
@@ -1063,6 +1135,7 @@ private fun RecentSearchesSection(
                                     left = removeFocusRequester
                                 } else {
                                     right = removeFocusRequester
+                                    keyboardTarget?.let { left = it() }
                                 }
                             }
                             .onFocusChanged { isSearchFocused = it.isFocused }
@@ -1105,7 +1178,9 @@ private fun RecentSearchesSection(
                                     }
                                 }
                                 else -> {
-                                    runCatching { emptyHistoryFocusRequester.requestFocus() }
+                                    runCatching {
+                                        (keyboardTarget?.invoke() ?: emptyHistoryFocusRequester).requestFocus()
+                                    }
                                 }
                             }
                             onRemoveSearch(recentQuery)
@@ -1117,6 +1192,7 @@ private fun RecentSearchesSection(
                                 down = nextRemoveFocusRequester ?: FocusRequester.Cancel
                                 if (isRtl) {
                                     right = searchFocusRequester
+                                    keyboardTarget?.let { left = it() }
                                 } else {
                                     left = searchFocusRequester
                                 }
