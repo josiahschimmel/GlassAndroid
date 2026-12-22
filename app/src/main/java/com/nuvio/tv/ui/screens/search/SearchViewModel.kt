@@ -70,6 +70,7 @@ class SearchViewModel @Inject constructor(
     var savedFocusItemIndex: Int = -1
     var savedRowScrollPositions: Map<String, Pair<Int, Int>> = emptyMap()
     var hasSavedSearchFocus: Boolean = false
+    internal var lastKeyboardKey: SearchKey? = null
 
     private val _watchedMovieIds = MutableStateFlow<Set<String>>(emptySet())
     val watchedMovieIds: StateFlow<Set<String>> = _watchedMovieIds.asStateFlow()
@@ -233,7 +234,7 @@ class SearchViewModel @Inject constructor(
 
     fun onEvent(event: SearchEvent) {
         when (event) {
-            is SearchEvent.QueryChanged -> onQueryChanged(event.query)
+            is SearchEvent.QueryChanged -> onQueryChanged(event.query, event.requestSuggestions)
             SearchEvent.SubmitSearch -> submitSearch()
             SearchEvent.RememberSearchFromTextInput -> rememberSearchFromTextInput()
             SearchEvent.ClearRecentSearches -> clearRecentSearches()
@@ -257,17 +258,19 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    private fun onQueryChanged(query: String) {
+    private fun onQueryChanged(query: String, requestSuggestions: Boolean) {
         _uiState.update {
             val trimmedInput = query.trim()
             // Narrow the strip to what still matches before anything is fetched, so a letter
             // that rules a title out drops it on that keystroke rather than a fetch later.
             // Narrowing does not clear the strip when every current title stops matching. The
             // fetch stays authoritative for an empty result.
-            val narrowed = rankedSuggestions(it.suggestions, trimmedInput.lowercase())
+            val suggestions = if (requestSuggestions && it.suggestions.isNotEmpty()) {
+                rankedSuggestions(it.suggestions, trimmedInput.lowercase()).ifEmpty { it.suggestions }
+            } else emptyList()
             it.copy(
                 query = query,
-                suggestions = if (narrowed.isEmpty()) it.suggestions else narrowed,
+                suggestions = suggestions,
                 error = null,
                 isSearching = false,
                 // Keep whatever is on screen while a keystroke waits to run. Clearing here flashed
@@ -296,7 +299,7 @@ class SearchViewModel @Inject constructor(
             performSearch(query)
         }
 
-        fetchSuggestions(trimmed)
+        if (requestSuggestions) fetchSuggestions(trimmed) else suggestionJob?.cancel()
     }
 
     /** Match rank for [title], lower being better, or null when it does not match [queryLower]. */
