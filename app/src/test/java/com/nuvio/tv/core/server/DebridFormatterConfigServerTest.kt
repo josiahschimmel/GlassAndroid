@@ -16,6 +16,7 @@ class DebridFormatterConfigServerTest {
     fun `saves formatter templates as utf8 json`() {
         var saved: DebridFormatterSettings? = null
         val server = DebridFormatterConfigServer(
+            accessKey = KEY,
             currentSettingsProvider = {
                 DebridFormatterSettings(
                     nameTemplate = "",
@@ -50,6 +51,7 @@ class DebridFormatterConfigServerTest {
     fun `saves blank formatter templates for original stream formatting`() {
         var saved: DebridFormatterSettings? = null
         val server = DebridFormatterConfigServer(
+            accessKey = KEY,
             currentSettingsProvider = {
                 DebridFormatterSettings(
                     nameTemplate = "{stream.resolution}",
@@ -87,7 +89,7 @@ class DebridFormatterConfigServerTest {
         override fun getInputStream(): InputStream = ByteArrayInputStream(bytes)
         override fun getMethod(): NanoHTTPD.Method = NanoHTTPD.Method.POST
         override fun getParms(): Map<String, String> = emptyMap()
-        override fun getParameters(): Map<String, List<String>> = emptyMap()
+        override fun getParameters(): Map<String, List<String>> = mapOf(ConfigServerAccess.QUERY_PARAM to listOf(KEY))
         override fun getQueryParameterString(): String? = null
         override fun getUri(): String = uri
         override fun parseBody(files: MutableMap<String, String>) {
@@ -95,5 +97,9 @@ class DebridFormatterConfigServerTest {
         }
         override fun getRemoteIpAddress(): String = "127.0.0.1"
         override fun getRemoteHostName(): String = "localhost"
+    }
+
+    private companion object {
+        const val KEY = "ABCDEFGHJK"
     }
 }

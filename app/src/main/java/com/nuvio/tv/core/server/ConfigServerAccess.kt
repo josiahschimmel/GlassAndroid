@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.server
 
+import fi.iki.elonen.NanoHTTPD
 import java.security.SecureRandom
 
 /**
@@ -28,6 +29,44 @@ internal object ConfigServerAccess {
         constantTimeEquals(expectedKey, queryKey) || constantTimeEquals(expectedKey, cookieKey)
 
     fun cookieHeader(key: String): String = "$COOKIE_NAME=$key; Path=/; HttpOnly; SameSite=Strict"
+
+    /** Runs [route] only for requests carrying [expectedKey], and remembers the key in a cookie. */
+    fun serve(
+        session: NanoHTTPD.IHTTPSession,
+        expectedKey: String,
+        forbiddenMessage: () -> String,
+        route: () -> NanoHTTPD.Response
+    ): NanoHTTPD.Response {
+        val queryKey = session.parameters[QUERY_PARAM]?.firstOrNull()
+        val cookieKey = runCatching { session.cookies.read(COOKIE_NAME) }.getOrNull()
+        val isPublic = isPublicPath(session.uri)
+        if (!isPublic && !isAuthorized(expectedKey, queryKey, cookieKey)) {
+            return NanoHTTPD.newFixedLengthResponse(
+                NanoHTTPD.Response.Status.FORBIDDEN,
+                NanoHTTPD.MIME_PLAINTEXT,
+                forbiddenMessage()
+            )
+        }
+        val response = route()
+        if (!isPublic && isAuthorized(expectedKey, queryKey, null) && cookieKey != expectedKey) {
+            response.addHeader("Set-Cookie", cookieHeader(expectedKey))
+        }
+        response.addHeader("Cache-Control", "no-store")
+        return response
+    }
+
+    /**
+     * Makes the page's own API calls repeat the key from its URL, for browsers that block cookies.
+     * Only same-origin paths get it, never other hosts.
+     */
+    fun withKeyedFetch(html: String): String = html.replaceFirst("<script>", KEYED_FETCH_SCRIPT + "<script>")
+
+    private const val KEYED_FETCH_SCRIPT = "<script>(function(){" +
+        "var k=new URLSearchParams(window.location.search).get('k'),f=window.fetch;" +
+        "if(k)window.fetch=function(u,o){" +
+        "if(typeof u==='string'&&u.charAt(0)==='/'&&u.charAt(1)!=='/')" +
+        "u+=(u.indexOf('?')>=0?'&':'?')+'k='+encodeURIComponent(k);" +
+        "return f.call(window,u,o);};})();</script>\n"
 
     private fun constantTimeEquals(expected: String, actual: String?): Boolean {
         if (actual == null || actual.length != expected.length) return false

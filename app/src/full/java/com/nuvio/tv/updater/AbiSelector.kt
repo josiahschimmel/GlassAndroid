@@ -12,30 +12,27 @@ internal object AbiSelector {
         "x86"
     )
 
-    fun chooseBestApkAsset(assets: List<GitHubAssetDto>): GitHubAssetDto? {
+    /**
+     * Returns the APK this device can install, or null when there is none. A release gets its APKs one
+     * by one after it is published, so one for another ABI may be the only asset for a moment. Waiting
+     * is right then: that APK would download in full and fail to install.
+     */
+    fun chooseBestApkAsset(
+        assets: List<GitHubAssetDto>,
+        supportedAbis: List<String> = Build.SUPPORTED_ABIS?.toList().orEmpty()
+    ): GitHubAssetDto? {
         val apkAssets = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
-        if (apkAssets.isEmpty()) return null
-        if (apkAssets.size == 1) return apkAssets.first()
-
-        val supported = Build.SUPPORTED_ABIS?.toList().orEmpty()
 
         // Prefer exact ABI match (in device preference order)
-        for (abi in supported) {
+        for (abi in supportedAbis) {
             val candidate = apkAssets.firstOrNull { it.name.contains(abi, ignoreCase = true) }
             if (candidate != null) return candidate
         }
 
-        // Fallback to a universal APK if present
-        val universal = apkAssets.firstOrNull {
-            val n = it.name.lowercase()
-            n.contains("universal") || n.contains("all") || n.contains("universal-release")
-        }
-        if (universal != null) return universal
-
-        // If we can at least avoid wrong-ABI picks, prefer APKs that don't mention a known ABI.
-        val noAbiMention = apkAssets.firstOrNull { asset ->
-            knownAbis.none { abi -> asset.name.contains(abi, ignoreCase = true) }
-        }
-        return noAbiMention ?: apkAssets.first()
+        // Fallback to a universal APK, or one that doesn't name an ABI.
+        return apkAssets.firstOrNull { it.name.contains("universal", ignoreCase = true) }
+            ?: apkAssets.firstOrNull { asset ->
+                knownAbis.none { abi -> asset.name.contains(abi, ignoreCase = true) }
+            }
     }
 }

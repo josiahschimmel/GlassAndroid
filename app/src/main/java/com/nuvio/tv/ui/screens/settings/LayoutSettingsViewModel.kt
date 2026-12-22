@@ -532,7 +532,7 @@ class LayoutSettingsViewModel @Inject constructor(
             _streamBadgeUiState.update { it.copy(serverError = context.getString(R.string.error_server_ports_unavailable)) }
             return
         }
-        val url = "http://$ip:${server.listeningPort}"
+        val url = "http://$ip:${server.listeningPort}/?k=${server.accessKey}"
         _streamBadgeUiState.update {
             it.copy(
                 isQrModeActive = true,
@@ -992,7 +992,7 @@ class LayoutSettingsViewModel @Inject constructor(
             _customPosterQrState.update { it.copy(serverError = context.getString(com.nuvio.tv.R.string.error_server_ports_unavailable)) }
             return
         }
-        val url = "http://$ip:${server.listeningPort}"
+        val url = "http://$ip:${server.listeningPort}/?k=${server.accessKey}"
         _customPosterQrState.update {
             it.copy(
                 isActive = true,

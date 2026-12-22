@@ -348,6 +348,11 @@ class ParallelRangeChunkLeaseTest {
     @Test
     fun `paced reader stays correct while sessions are torn down repeatedly`() {
         serve()
+        // The races this guards against are rare, so give them several chances.
+        repeat(20) { pacedReaderUnderTeardowns() }
+    }
+
+    private fun pacedReaderUnderTeardowns() {
         val done = AtomicBoolean(false)
         val chaos = Thread {
             while (!done.get()) {

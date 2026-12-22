@@ -1,8 +1,11 @@
 package com.nuvio.tv.ui.screens.player
 
 import android.util.Log
+import android.widget.Toast
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
@@ -329,10 +332,14 @@ internal fun PlayerRuntimeController.resetErrorRetryState() {
 
 internal fun PlayerRuntimeController.scheduleStableProgressReset() {
     stableProgressResetJob?.cancel()
+    val startPositionMs = _exoPlayer?.currentPosition
     stableProgressResetJob = scope.launch {
         delay(STABLE_PROGRESS_RESET_DELAY_MS)
         val player = _exoPlayer ?: return@launch
-        if (player.playbackState == Player.STATE_READY && player.isPlaying) {
+        // A stuck player still reports that it is playing, so the position must have moved too.
+        if (player.playbackState == Player.STATE_READY && player.isPlaying &&
+            player.currentPosition != startPositionMs
+        ) {
             resetErrorRetryState()
         }
     }
@@ -404,11 +411,16 @@ internal fun PlayerRuntimeController.tryAudioTrackPcmFallback(
  * Takes the next step of [PlayerAudioFallbackPolicy] for an audio failure on the current stream.
  * Returns false once every step is in force, so the caller falls through to the rest of the chain.
  */
-internal fun PlayerRuntimeController.tryNextAudioFallbackStep(positionMs: Long): Boolean {
+internal fun PlayerRuntimeController.tryNextAudioFallbackStep(
+    positionMs: Long,
+    audioFailureConfirmed: Boolean
+): Boolean {
     val step = PlayerAudioFallbackPolicy.nextStep(
         safeAudioActive = isSafeAudioModeActiveForCurrentPlayback,
         pcmForced = hasTriedAudioPcmFallback,
-        audioDisabled = isAudioDisabledForCurrentPlayback
+        alternateTrackTried = alternateAudioTriedStreamUrls.contains(currentStreamUrl),
+        audioDisabled = isAudioDisabledForCurrentPlayback,
+        audioFailureConfirmed = audioFailureConfirmed
     ) ?: return false
     when (step) {
         PlayerAudioFallbackPolicy.Step.SAFE_AUDIO -> {
@@ -420,12 +432,54 @@ internal fun PlayerRuntimeController.tryNextAudioFallbackStep(positionMs: Long):
             pendingAudioPcmFallbackRebuild = true
             retryCurrentStreamWithSafeAudioFallback(positionMs)
         }
+        PlayerAudioFallbackPolicy.Step.ALTERNATE_TRACK -> {
+            alternateAudioTriedStreamUrls.add(currentStreamUrl)
+            if (!switchToAlternateAudioTrack(positionMs)) {
+                return tryNextAudioFallbackStep(positionMs, audioFailureConfirmed)
+            }
+        }
         PlayerAudioFallbackPolicy.Step.DISABLE_AUDIO -> {
             pendingAudioPcmFallbackRebuild = true
             audioDisabledForcedStreamUrls.add(currentStreamUrl)
+            Toast.makeText(context, context.getString(R.string.player_audio_unavailable_notice), Toast.LENGTH_LONG).show()
             retryCurrentStreamWithAudioDisabled(positionMs)
         }
     }
+    return true
+}
+
+/** Re-prepares the current source on another track in the same language that uses a different format. */
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun PlayerRuntimeController.switchToAlternateAudioTrack(positionMs: Long): Boolean {
+    val player = _exoPlayer ?: return false
+    val tracks = player.currentTracks.groups
+        .filter { it.type == C.TRACK_TYPE_AUDIO }
+        .flatMap { group -> (0 until group.length).map { group to it } }
+    val index = PlayerAudioFallbackPolicy.alternateTrackIndex(
+        tracks.map { (group, i) ->
+            val format = group.getTrackFormat(i)
+            PlayerAudioFallbackPolicy.Candidate(
+                language = format.language,
+                mimeType = format.sampleMimeType,
+                channelCount = format.channelCount,
+                isSupported = group.isTrackSupported(i),
+                isSelected = group.isTrackSelected(i),
+                isCommentary = (format.roleFlags and C.ROLE_FLAG_COMMENTARY) != 0 ||
+                    format.label?.contains("commentary", ignoreCase = true) == true
+            )
+        }
+    ) ?: return false
+    val (group, trackIndex) = tracks[index]
+    Log.w(
+        PlayerRuntimeController.TAG,
+        "AUDIO_FALLBACK: switching to alternate track mime=${group.getTrackFormat(trackIndex).sampleMimeType}"
+    )
+    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+        .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, trackIndex))
+        .build()
+    if (positionMs > 0L) player.seekTo(positionMs)
+    player.prepare()
+    player.playWhenReady = !userPausedManually
     return true
 }
 

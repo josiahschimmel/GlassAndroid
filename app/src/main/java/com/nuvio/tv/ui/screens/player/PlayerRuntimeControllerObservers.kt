@@ -758,10 +758,17 @@ internal fun PlayerRuntimeController.clearPendingInitialResumePosition() {
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(UnstableApi::class)
-internal fun PlayerRuntimeController.retryCurrentStreamFromStartAfter416() {
+internal fun PlayerRuntimeController.retryCurrentStreamAfter416(fromPositionMs: Long) {
     if (hasRetriedCurrentStreamAfter416) return
     hasRetriedCurrentStreamAfter416 = true
-    pendingResumeProgress = null
+    // Keep the resume point: starting over would save over the viewer's place within a second.
+    scheduleDeferredPlayerReinitialize(fromPositionMs = fromPositionMs)
+}
+
+/** The viewer chose to start over after the source rejected their resume point. */
+internal fun PlayerRuntimeController.startOverAfterResumeRejected() {
+    hasRetriedCurrentStreamAfter416 = false
+    resetErrorRetryState()
     scheduleDeferredPlayerReinitialize(fromPositionMs = 0L, clearResumeProgress = true)
 }
 
@@ -991,6 +998,7 @@ internal fun PlayerRuntimeController.scheduleDeferredPlayerReinitialize(
         it.copy(
             pendingSeekPosition = if (fromPositionMs > 0L) fromPositionMs else null,
             error = null,
+            showStartOverErrorAction = false,
             showLoadingOverlay = it.loadingOverlayEnabled
         )
     }

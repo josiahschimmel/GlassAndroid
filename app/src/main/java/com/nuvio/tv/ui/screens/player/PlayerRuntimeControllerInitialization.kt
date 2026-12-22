@@ -1637,7 +1637,11 @@ internal fun PlayerRuntimeController.initializePlayer(
                             val audioRendererFailed = failingMime == null ||
                                 MimeTypes.isAudio(failingMime)
                             if (audioRendererFailed) {
-                                if (tryNextAudioFallbackStep(currentPosition)) return
+                                if (tryNextAudioFallbackStep(
+                                        currentPosition,
+                                        audioFailureConfirmed = failingMime != null
+                                    )
+                                ) return
                             }
                         }
 
@@ -1648,11 +1652,11 @@ internal fun PlayerRuntimeController.initializePlayer(
                         }
 
                         if (error.isAudioTrackFailure()) {
-                            if (tryNextAudioFallbackStep(currentPosition)) return
+                            if (tryNextAudioFallbackStep(currentPosition, audioFailureConfirmed = true)) return
                         }
 
                         if (error.isStuckPlayingNoProgress()) {
-                            if (tryNextAudioFallbackStep(currentPosition)) return
+                            if (tryNextAudioFallbackStep(currentPosition, audioFailureConfirmed = false)) return
                         }
 
                         val timeoutError = error.findCause<SocketTimeoutException>()
@@ -1673,9 +1677,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                             return
                         }
 
-                        val responseCode = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
-                        if (responseCode == 416 && !hasRetriedCurrentStreamAfter416) {
-                            retryCurrentStreamFromStartAfter416()
+                        val resumePointRejected = error.findInvalidResponseCodeException()?.responseCode == 416
+                        if (resumePointRejected && !hasRetriedCurrentStreamAfter416) {
+                            retryCurrentStreamAfter416(currentPosition)
                             return
                         }
 
@@ -1693,7 +1697,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         if (maybeAutoSwitchInternalPlayerOnStartupError(detailedError = detailedError, allowEngineFailover = allowEngineFailover)) {
                             return
                         }
-                        if (attemptAutoRetry(error, detailedError)) {
+                        if (!resumePointRejected && attemptAutoRetry(error, detailedError)) {
                             return
                         }
                         if (tryServerFallback()) {
@@ -1740,8 +1744,13 @@ internal fun PlayerRuntimeController.initializePlayer(
                              error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED)
                         _uiState.update {
                             it.copy(
-                                error = detailedError,
+                                error = if (resumePointRejected) {
+                                    context.getString(R.string.player_error_resume_unavailable)
+                                } else {
+                                    detailedError
+                                },
                                 showSwitchToMpvErrorAction = canSwitchToMpvOnFatal,
+                                showStartOverErrorAction = resumePointRejected,
                                 showLoadingOverlay = false,
                                 showPauseOverlay = false,
                                 loadingIssueReportVisible = false,

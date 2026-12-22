@@ -9,10 +9,18 @@ class CustomPosterConfigServer(
     private val currentPatternProvider: () -> String,
     private val onPatternChanged: (String) -> Unit,
     private val context: Context? = null,
-    port: Int = 8092
+    port: Int = 8092,
+    /** Per-session key the QR URL carries; see [ConfigServerAccess]. */
+    val accessKey: String = ConfigServerAccess.newKey()
 ) : NanoHTTPD(port) {
 
-    override fun serve(session: IHTTPSession): Response {
+    override fun serve(session: IHTTPSession): Response = ConfigServerAccess.serve(
+        session = session,
+        expectedKey = accessKey,
+        forbiddenMessage = { context?.getString(com.nuvio.tv.R.string.web_error_scan_qr_again) ?: "Scan the QR code again" }
+    ) { route(session) }
+
+    private fun route(session: IHTTPSession): Response {
         return when {
             session.method == Method.GET && session.uri == "/" -> serveWebPage()
             session.method == Method.GET && session.uri == "/api/pattern" -> serveCurrentPattern()
@@ -26,7 +34,7 @@ class CustomPosterConfigServer(
         newFixedLengthResponse(
             Response.Status.OK,
             "text/html; charset=utf-8",
-            CustomPosterWebPage.html(context)
+            ConfigServerAccess.withKeyedFetch(CustomPosterWebPage.html(context))
         )
 
     private fun serveCurrentPattern(): Response {

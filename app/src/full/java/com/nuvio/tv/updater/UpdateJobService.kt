@@ -1,6 +1,7 @@
 package com.nuvio.tv.updater
 
 import com.nuvio.tv.core.build.AppFeaturePolicy
+import com.nuvio.tv.core.player.PlayerSessionTracker
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -94,7 +95,8 @@ class UpdateJobService : JobService() {
         if (!VersionUtils.isRemoteNewer(update.tag, BuildConfig.VERSION_NAME)) return
         if (update.tag == preferences.ignoredTag.first()) return
 
-        downloadStore.download(update).getOrThrow()
+        deferDuringPlayback()
+        downloadStore.download(update) { _, _ -> deferDuringPlayback() }.getOrThrow()
         Log.d(TAG, "Downloaded ${update.tag} in the background")
         if (autoInstallEnabled) scheduleIdleInstall(applicationContext)
     }
@@ -104,9 +106,15 @@ class UpdateJobService : JobService() {
         if (!canInstallSilently(applicationContext) || !preferences.autoInstallEnabled.first()) return
         val (tag, apkFile) = entryPoint.updateDownloadStore().pendingInstall() ?: return
         if (tag == preferences.ignoredTag.first()) return
+        deferDuringPlayback()
         Log.d(TAG, "Installing $tag while the device is idle")
         preferences.setAutoInstalledTag(tag)
         ApkInstaller.install(applicationContext, apkFile, background = true)
+    }
+
+    /** Updates must not take bandwidth from a movie; failing makes the job retry later with backoff. */
+    private fun deferDuringPlayback() {
+        check(!PlayerSessionTracker.isOpen) { "Player is open; update work deferred" }
     }
 
     companion object {

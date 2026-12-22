@@ -34,28 +34,11 @@ class AddonConfigServer(
         pendingChanges[id]?.status = AddonChangeStatus.REJECTED
     }
 
-    override fun serve(session: IHTTPSession): Response {
-        val uri = session.uri
-        val method = session.method
-
-        val queryKey = session.parameters[ConfigServerAccess.QUERY_PARAM]?.firstOrNull()
-        val cookieKey = runCatching { session.cookies.read(ConfigServerAccess.COOKIE_NAME) }.getOrNull()
-        val isPublic = ConfigServerAccess.isPublicPath(uri)
-        if (!isPublic && !ConfigServerAccess.isAuthorized(accessKey, queryKey, cookieKey)) {
-            return newFixedLengthResponse(
-                Response.Status.FORBIDDEN,
-                MIME_PLAINTEXT,
-                context.getString(com.nuvio.tv.R.string.web_error_scan_qr_again)
-            )
-        }
-
-        val response = routeAuthorized(session, uri, method)
-        if (!isPublic && ConfigServerAccess.isAuthorized(accessKey, queryKey, null) && cookieKey != accessKey) {
-            response.addHeader("Set-Cookie", ConfigServerAccess.cookieHeader(accessKey))
-        }
-        response.addHeader("Cache-Control", "no-store")
-        return response
-    }
+    override fun serve(session: IHTTPSession): Response = ConfigServerAccess.serve(
+        session = session,
+        expectedKey = accessKey,
+        forbiddenMessage = { context.getString(com.nuvio.tv.R.string.web_error_scan_qr_again) }
+    ) { routeAuthorized(session, session.uri, session.method) }
 
     private fun routeAuthorized(session: IHTTPSession, uri: String, method: Method): Response {
         return when {

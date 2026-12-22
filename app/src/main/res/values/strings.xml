@@ -1887,6 +1887,8 @@
     <string name="season_episode_format">S%1$d E%2$d</string>
     <string name="player_subtitle_delay">Subtitles Delay</string>
     <string name="player_error_title">Playback Error</string>
+    <string name="player_error_resume_unavailable">This source can\'t pick up where you left off. Go back and choose another source to keep your place, or start from the beginning.</string>
+    <string name="player_audio_unavailable_notice">This source\'s sound can\'t play on this device, so it will play without sound. Go back and choose another source for sound.</string>
     <string name="player_go_back">Go Back</string>
     <string name="player_switch_to_mpv">Switch to MPV Player</string>
     <string name="player_report_issue">Report Issue</string>
