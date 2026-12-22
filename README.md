@@ -3,19 +3,24 @@
   <img src="assets/brand/app_logo_wordmark.png" alt="Glass" width="300" />
 
   <p>
-    A free, open-source media app for your phone, your desktop, and the TV you already own.
+    A free, open-source media app for Android TV and Fire TV.
     <br />
-    Bring your own sources. Nuvio turns them into a library with artwork, ratings, subtitles, and your place saved on every screen.
+    Bring your own sources. Glass turns them into a library with artwork, ratings, subtitles, and your place saved.
   </p>
 
-  [Website](https://nuvio.tv) · [GitHub releases](https://github.com/NuvioMedia/NuvioTV/releases/latest) · [Support Nuvio](https://nuvio.tv/support)
+  [Download Glass](https://github.com/josiahschimmel/GlassAndroid/releases/latest) · [Report a problem](https://github.com/josiahschimmel/GlassAndroid/issues)
 
 </div>
 
-## Get Nuvio TV
+## Get Glass
 
-- [Android TV on Google Play](https://play.google.com/store/apps/details?id=com.nuvio.app)
-- [Android TV APK](https://github.com/NuvioMedia/NuvioTV/releases/latest)
+Download the APK for your device from the [latest release](https://github.com/josiahschimmel/GlassAndroid/releases/latest):
+
+- **`armeabi-v7a`**: Fire TV sticks and other 32-bit devices
+- **`arm64-v8a`**: 64-bit Android TV devices
+- **`universal`**: works on both, if you're not sure
+
+After that, Glass updates itself.
 
 ## Glass releases (in-app updates)
 
@@ -36,12 +41,12 @@ reach devices on the beta channel.
 ## Build from source
 
 ```bash
-git clone https://github.com/NuvioMedia/NuvioTV.git
-cd NuvioTV
+git clone https://github.com/josiahschimmel/GlassAndroid.git
+cd GlassAndroid
 ./gradlew :app:assembleFullDebug
 ```
 
-Nuvio TV is built with Kotlin, Jetpack Compose, TV Material 3, and Media3. Development requires Android Studio, a JDK, and the Android SDK.
+Glass is a fork of [NuvioTV](https://github.com/NuvioMedia/NuvioTV) by NuvioMedia and its contributors. It is built with Kotlin, Jetpack Compose, TV Material 3, and Media3. Development requires Android Studio, a JDK, and the Android SDK.
 
 ## License
 

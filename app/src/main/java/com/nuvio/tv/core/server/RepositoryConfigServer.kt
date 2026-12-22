@@ -13,7 +13,9 @@ class RepositoryConfigServer(
     private val currentRepositoriesProvider: () -> List<RepositoryInfo>,
     private val onChangeProposed: (PendingRepoChange) -> Unit,
     private val logoProvider: (() -> ByteArray?)? = null,
-    port: Int = 8090
+    port: Int = 8090,
+    /** Per-session key the QR URL carries; see [ConfigServerAccess]. */
+    val accessKey: String = ConfigServerAccess.newKey()
 ) : NanoHTTPD(port) {
 
     data class RepositoryInfo(
@@ -41,7 +43,13 @@ class RepositoryConfigServer(
         pendingChanges[id]?.status = ChangeStatus.REJECTED
     }
 
-    override fun serve(session: IHTTPSession): Response {
+    override fun serve(session: IHTTPSession): Response = ConfigServerAccess.serve(
+        session = session,
+        expectedKey = accessKey,
+        forbiddenMessage = { context.getString(com.nuvio.tv.R.string.web_error_scan_qr_again) }
+    ) { route(session) }
+
+    private fun route(session: IHTTPSession): Response {
         val uri = session.uri
         val method = session.method
 
@@ -56,7 +64,7 @@ class RepositoryConfigServer(
     }
 
     private fun serveWebPage(): Response {
-        return newFixedLengthResponse(Response.Status.OK, "text/html", RepositoryWebPage.getHtml(context))
+        return newFixedLengthResponse(Response.Status.OK, "text/html", ConfigServerAccess.withKeyedFetch(RepositoryWebPage.getHtml(context)))
     }
 
     private fun serveLogo(): Response {

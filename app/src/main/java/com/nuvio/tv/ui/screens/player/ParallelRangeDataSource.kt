@@ -475,7 +475,8 @@ internal class ParallelRangeDataSource(
                     freeBuffer(pool.pollFirst() ?: break)
                 }
             }
-            globalBufferPool.clear()
+            // Keep the emptied deques: a download finishing now may already hold one, and a buffer
+            // recycled into a deque that has left the map could never be reused or freed.
             Log.d(TAG, "Cleared global buffer pool as all ParallelRangeDataSource instances are closed")
         }
     }
@@ -1140,10 +1141,13 @@ internal class ParallelRangeDataSource(
         val activeSession = session ?: return
 
         enforceSessionCap(activeSession, protectIndex = chunkIndex, poolCap = maxPoolSize)
-        activeSession.futures.computeIfAbsent(chunkIndex) {
-            val future = CompletableFuture<DownloadedChunk>()
-            activeSession.touch(chunkIndex)
-            Log.d(TAG, "Scheduling chunk $chunkIndex")
+        val future = CompletableFuture<DownloadedChunk>()
+        // Publish the future before its download can start. A teardown that misses it has already
+        // marked the session abandoned, so the download then stops before allocating a buffer.
+        if (activeSession.futures.putIfAbsent(chunkIndex, future) != null) return
+        activeSession.touch(chunkIndex)
+        Log.d(TAG, "Scheduling chunk $chunkIndex")
+        try {
             sharedExecutor.execute {
                 try {
                     if (!future.isCancelled && !activeSession.abandoned.get()) {
@@ -1166,7 +1170,9 @@ internal class ParallelRangeDataSource(
                     )
                 }
             }
-            future
+        } catch (e: RuntimeException) {
+            activeSession.futures.remove(chunkIndex, future)
+            throw e
         }
     }
 

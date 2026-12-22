@@ -14,12 +14,20 @@ class DebridFormatterConfigServer(
     private val onSettingsChanged: (DebridFormatterSettings) -> Unit,
     private val context: Context? = null,
     private val logoProvider: (() -> ByteArray?)? = null,
-    port: Int = 8090
+    port: Int = 8090,
+    /** Per-session key the QR URL carries; see [ConfigServerAccess]. */
+    val accessKey: String = ConfigServerAccess.newKey()
 ) : NanoHTTPD(port) {
     private val gson = Gson()
     private val settingsMapType = object : TypeToken<Map<String, Any?>>() {}.type
 
-    override fun serve(session: IHTTPSession): Response {
+    override fun serve(session: IHTTPSession): Response = ConfigServerAccess.serve(
+        session = session,
+        expectedKey = accessKey,
+        forbiddenMessage = { context?.getString(com.nuvio.tv.R.string.web_error_scan_qr_again) ?: "Scan the QR code again" }
+    ) { route(session) }
+
+    private fun route(session: IHTTPSession): Response {
         return when {
             session.method == Method.GET && session.uri == "/" -> serveWebPage()
             session.method == Method.GET && session.uri == "/logo.png" -> serveLogo()
@@ -33,7 +41,7 @@ class DebridFormatterConfigServer(
         return newFixedLengthResponse(
             Response.Status.OK,
             "text/html; charset=utf-8",
-            DebridFormatterWebPage.html(context)
+            ConfigServerAccess.withKeyedFetch(DebridFormatterWebPage.html(context))
         )
     }
 

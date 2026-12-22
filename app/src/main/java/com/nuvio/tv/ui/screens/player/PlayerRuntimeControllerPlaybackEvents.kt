@@ -2131,6 +2131,7 @@ fun PlayerRuntimeController.onEvent(
             )
             switchInternalPlayerEngineManually()
         }
+        PlayerEvent.OnStartOverAfterError -> startOverAfterResumeRejected()
         PlayerEvent.OnSwitchToMpvPlayer -> {
             logSwitchTrace(
                 stage = "event-switch-to-mpv",

@@ -1433,6 +1433,8 @@ fun PlayerScreen(
                 showSwitchToMpvAction = uiState.showSwitchToMpvErrorAction &&
                     uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER,
                 onSwitchToMpv = { viewModel.onEvent(PlayerEvent.OnSwitchToMpvPlayer) },
+                onStartOver = { viewModel.onEvent(PlayerEvent.OnStartOverAfterError) }
+                    .takeIf { uiState.showStartOverErrorAction },
                 showReportAction = uiState.playbackIssueReportsEnabled,
                 reportStatus = uiState.playbackIssueReportStatus,
                 reportId = uiState.playbackIssueReportId,
@@ -4064,6 +4066,7 @@ private fun ErrorOverlay(
     message: String,
     showSwitchToMpvAction: Boolean = false,
     onSwitchToMpv: (() -> Unit)? = null,
+    onStartOver: (() -> Unit)? = null,
     showReportAction: Boolean,
     reportStatus: PlaybackIssueReportStatus,
     reportId: String?,
@@ -4074,6 +4077,7 @@ private fun ErrorOverlay(
     val exitFocusRequester = remember { FocusRequester() }
     val reportFocusRequester = remember { FocusRequester() }
     val mpvFocusRequester = remember { FocusRequester() }
+    val startOverFocusRequester = remember { FocusRequester() }
     val onSwitchMpvAction = onSwitchToMpv.takeIf { showSwitchToMpvAction }
     val targetFocusRequester = if (onSwitchMpvAction != null) mpvFocusRequester else exitFocusRequester
 
@@ -4081,7 +4085,8 @@ private fun ErrorOverlay(
     var mpvFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
     var reportFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
     var exitFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
-    val hasOverlayFocus = mpvFocused || reportFocused || exitFocused
+    var startOverFocused by remember(onStartOver != null) { mutableStateOf(false) }
+    val hasOverlayFocus = mpvFocused || reportFocused || startOverFocused || exitFocused
 
     LaunchedEffect(targetButtonPlaced, onSwitchMpvAction != null) {
         if (!targetButtonPlaced) return@LaunchedEffect
@@ -4189,6 +4194,20 @@ private fun ErrorOverlay(
                             .onFocusChanged { reportFocused = it.isFocused }
                             .focusProperties {
                                 if (onSwitchMpvAction != null) left = mpvFocusRequester
+                                right = if (onStartOver != null) startOverFocusRequester else exitFocusRequester
+                            }
+                    )
+                }
+                if (onStartOver != null) {
+                    PlayerOverlayButton(
+                        text = stringResource(R.string.cw_action_start_from_beginning),
+                        onClick = onStartOver,
+                        primary = false,
+                        modifier = Modifier
+                            .focusRequester(startOverFocusRequester)
+                            .onFocusChanged { startOverFocused = it.isFocused }
+                            .focusProperties {
+                                if (showReportAction) left = reportFocusRequester
                                 right = exitFocusRequester
                             }
                     )
@@ -4204,7 +4223,9 @@ private fun ErrorOverlay(
                         }
                         .onFocusChanged { exitFocused = it.isFocused }
                         .focusProperties {
-                            left = if (showReportAction) {
+                            left = if (onStartOver != null) {
+                                startOverFocusRequester
+                            } else if (showReportAction) {
                                 reportFocusRequester
                             } else if (onSwitchMpvAction != null) {
                                 mpvFocusRequester

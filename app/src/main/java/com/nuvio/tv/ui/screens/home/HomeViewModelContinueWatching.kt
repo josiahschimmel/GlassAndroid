@@ -432,8 +432,12 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                     if (liveInProgress.isNotEmpty()) {
                         liveInProgress.forEach { progress ->
                             val cached = cachedEnrichmentFromInProgress[progress.contentId]
+                            // The cache is keyed by show, so it can hold the previous episode's details.
+                            val cachedEpisode = cached?.takeIf {
+                                it.season == progress.season && it.episode == progress.episode
+                            }
                             val displayProgress = if (cached != null && (cached.backdrop != null || cached.poster != null || cached.logo != null || cached.name.isNotBlank())) {
-                                val sameEpisode = cached.season == progress.season && cached.episode == progress.episode
+                                val sameEpisode = cachedEpisode != null
                                 progress.copy(
                                     backdrop = cached.backdrop ?: progress.backdrop,
                                     poster = cached.poster ?: progress.poster,
@@ -448,9 +452,9 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                             add(
                                 ContinueWatchingItem.InProgress(
                                     progress = displayProgress,
-                                    episodeThumbnail = cached?.episodeThumbnail,
-                                    episodeDescription = cached?.episodeDescription,
-                                    episodeImdbRating = cached?.episodeImdbRating,
+                                    episodeThumbnail = cachedEpisode?.episodeThumbnail,
+                                    episodeDescription = cachedEpisode?.episodeDescription,
+                                    episodeImdbRating = cachedEpisode?.episodeImdbRating,
                                     genres = cached?.genres ?: emptyList(),
                                     releaseInfo = cached?.releaseInfo,
                                     contentLanguage = cached?.contentLanguage

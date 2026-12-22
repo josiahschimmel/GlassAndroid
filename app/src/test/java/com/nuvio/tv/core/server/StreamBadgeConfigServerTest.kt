@@ -19,6 +19,7 @@ class StreamBadgeConfigServerTest {
     fun `saves imported badge rules from pasted fusion json`() {
         var settings = StreamBadgeSettings()
         val server = StreamBadgeConfigServer(
+            accessKey = KEY,
             currentSettingsProvider = { settings },
             onSettingsChanged = { settings = it }
         )
@@ -60,6 +61,7 @@ class StreamBadgeConfigServerTest {
             )
         )
         val server = StreamBadgeConfigServer(
+            accessKey = KEY,
             currentSettingsProvider = { StreamBadgeSettings() },
             onSettingsChanged = { saved = it }
         )
@@ -84,6 +86,7 @@ class StreamBadgeConfigServerTest {
     fun `keeps settings the web page does not send`() {
         var saved: StreamBadgeSettings? = null
         val server = StreamBadgeConfigServer(
+            accessKey = KEY,
             currentSettingsProvider = { StreamBadgeSettings(showAddonLogo = false, showInPlayer = true) },
             onSettingsChanged = { saved = it }
         )
@@ -115,6 +118,7 @@ class StreamBadgeConfigServerTest {
             )
         )
         val server = StreamBadgeConfigServer(
+            accessKey = KEY,
             currentSettingsProvider = { StreamBadgeSettings(badgePlacement = StreamBadgePlacement.TOP) },
             onSettingsChanged = { saved = it }
         )
@@ -147,6 +151,7 @@ class StreamBadgeConfigServerTest {
             badgePlacement = StreamBadgePlacement.TOP
         )
         val server = StreamBadgeConfigServer(
+            accessKey = KEY,
             currentSettingsProvider = { settings },
             onSettingsChanged = {}
         )
@@ -176,7 +181,7 @@ class StreamBadgeConfigServerTest {
         override fun getMethod(): NanoHTTPD.Method = NanoHTTPD.Method.POST
         @Deprecated("Deprecated in NanoHTTPD")
         override fun getParms(): Map<String, String> = emptyMap()
-        override fun getParameters(): Map<String, List<String>> = emptyMap()
+        override fun getParameters(): Map<String, List<String>> = mapOf(ConfigServerAccess.QUERY_PARAM to listOf(KEY))
         override fun getQueryParameterString(): String? = null
         override fun getUri(): String = uri
         @Deprecated("Deprecated in NanoHTTPD")
@@ -197,7 +202,7 @@ class StreamBadgeConfigServerTest {
         override fun getMethod(): NanoHTTPD.Method = NanoHTTPD.Method.GET
         @Deprecated("Deprecated in NanoHTTPD")
         override fun getParms(): Map<String, String> = emptyMap()
-        override fun getParameters(): Map<String, List<String>> = emptyMap()
+        override fun getParameters(): Map<String, List<String>> = mapOf(ConfigServerAccess.QUERY_PARAM to listOf(KEY))
         override fun getQueryParameterString(): String? = null
         override fun getUri(): String = uri
         @Deprecated("Deprecated in NanoHTTPD")
@@ -206,5 +211,9 @@ class StreamBadgeConfigServerTest {
         }
         override fun getRemoteIpAddress(): String = "127.0.0.1"
         override fun getRemoteHostName(): String = "localhost"
+    }
+
+    private companion object {
+        const val KEY = "ABCDEFGHJK"
     }
 }
